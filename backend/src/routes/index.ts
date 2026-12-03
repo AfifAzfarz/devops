@@ -23,6 +23,7 @@ import budgetRoutes from "./budget.routes.js";
 import requisitionRoutes from "./requisition.routes.js";
 import helpdeskRoutes from "./helpdesk.routes.js";
 import helpdeskPortalRoutes from "./helpdesk.public.routes.js";
+import vendorPortalRoutes from "./vendorPortal.routes.js";
 import brandingRoutes from "./branding.routes.js";
 import taskRoutes from "./task.routes.js";
 import timesheetRoutes from "./timesheet.routes.js";
@@ -84,6 +85,9 @@ router.use("/helpdesk", helpdeskRoutes);
 // Public portal — mounted beside (not inside) the authenticated helpdesk
 // router so its routes carry no `authenticate` middleware by construction.
 router.use("/helpdesk/portal", helpdeskPortalRoutes);
+// Vendor quotation portal — same pattern: no `authenticate`; the invitation
+// token is the only credential.
+router.use("/vendor-portal", vendorPortalRoutes);
 // Company branding — GET routes are public (portal header), upload is
 // admin-gated. See branding.routes.ts.
 router.use("/branding", brandingRoutes);

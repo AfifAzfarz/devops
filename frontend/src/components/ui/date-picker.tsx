@@ -89,7 +89,7 @@ export function DatePicker({
             // variant paints `bg-background`, but form controls sit on cards
             // (`bg-card`), and in dark mode those two surfaces differ — the
             // field would read as a darker hole punched in the card.
-            'flex h-9 w-full justify-between bg-transparent px-3 text-left font-normal',
+            'flex h-9 w-full justify-between bg-transparent px-3 text-left font-normal border dark:border-gray-700',
             !value && 'text-muted-foreground',
             className
           )}

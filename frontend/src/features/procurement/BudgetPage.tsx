@@ -1,14 +1,22 @@
-import { useState, useEffect } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { DollarSign, Plus, TrendingUp, TrendingDown, Edit2, Trash2, ChevronDown, ChevronUp, Package, Check, X } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  DollarSign,
+  Pencil,
+  Plus,
+  Trash2,
+  Eye,
+} from 'lucide-react';
+import toast from '@/lib/toast';
+import { budgetApi, budgetErrorMessage } from '@/api/budget';
+import { useAuth } from '@/hooks/useAuth';
+import { useReferenceData, toSelectOptions } from '@/hooks/useReferenceData';
+import type { BudgetItem } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { DatePicker } from '@/components/ui/date-picker';
-import { Textarea } from '@/components/ui/textarea';
-import { FormDialog } from '@/components/ui/form-dialog';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
   SelectContent,
@@ -16,40 +24,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Can } from '@/components/Can';
-import { StatCard } from '@/components/stat-card';
-import { ProgressBar } from '@/components/progress-bar';
 import { DataTable, type DataTableColumn } from '@/components/DataTable';
-import apiClient from '@/api/client';
-import toast from '@/lib/toast';
-import { useReferenceData, toSelectOptions } from '@/hooks/useReferenceData';
-import type { BudgetItem, BudgetExpenditure, BudgetSummary, BudgetCategorySummary, BudgetForm, ExpenditureForm } from '@/types';
+import { BudgetDetailSheet } from './budget/BudgetDetailSheet';
+import { BudgetFiscalYearTab } from './budget/BudgetFiscalYearTab';
+import { BudgetFormDialog } from './budget/BudgetFormDialog';
+import { BudgetSummaryTab } from './budget/BudgetSummaryTab';
 
-/**
- * Categories, statuses, divisions and currencies all come from the reference
- * data master (Administration → Reference Data), so adding a division there
- * makes it selectable here without a deploy.
- */
+/** Statuses the requester may still change. Mirrors the server's rule. */
+const EDITABLE = new Set(['draft', 'amendment_requested', 'request', 'active', 'closed']);
+const DELETABLE = new Set(['draft', 'amendment_requested', 'rejected', 'request']);
 
-function formatCurrency(amount: number, currency: string = 'MYR') {
-  return new Intl.NumberFormat('en-MY', {
-    style: 'currency',
-    currency: currency,
-    minimumFractionDigits: 2,
-  }).format(amount);
-}
-
-function getBalanceColor(utilized: number, allocated: number) {
+function balanceClass(utilized: number, allocated: number) {
   const percent = allocated > 0 ? (utilized / allocated) * 100 : 0;
   if (percent >= 100) return 'text-red-600';
   if (percent >= 80) return 'text-orange-600';
@@ -57,8 +44,23 @@ function getBalanceColor(utilized: number, allocated: number) {
   return 'text-green-600';
 }
 
+/**
+ * Budget Control.
+ *
+ * Three views over one register:
+ * - Budgets: the request list with fiscal-year/scope/category filters.
+ * - Approvals: the `submitted` queue for holders of `budget.approve`.
+ * - Fiscal years: approved budgets grouped by year.
+ *
+ * The create/edit form is a request form (scope + requested items); all
+ * lifecycle actions live in the detail drawer, so nothing on this page can
+ * bypass the approval gate.
+ */
 export function BudgetPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { can } = useAuth();
+  const canApprove = can('budget.approve');
 
   const { data: categoryData } = useReferenceData('budget_category');
   const { data: statusData } = useReferenceData('status_budget');
@@ -66,271 +68,163 @@ export function BudgetPage() {
   const categories = toSelectOptions(categoryData);
   const statuses = toSelectOptions(statusData);
   const divisions = toSelectOptions(divisionData);
+
+  const categoryLabel = (value: string) =>
+    categories.find((category) => category.value === value)?.label ?? value;
   const divisionLabel = (value: string) =>
-    divisions.find((d) => d.value === value)?.label ?? value;
+    divisions.find((division) => division.value === value)?.label ?? value;
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [divisionFilter, setDivisionFilter] = useState('all');
+  const [scopeFilter, setScopeFilter] = useState('all');
   const [fiscalYearFilter, setFiscalYearFilter] = useState('all');
   const [page, setPage] = useState(1);
-  const [showCreateDialog, setShowCreateDialog] = useState(false);
-  const [showUpdateDialog, setShowUpdateDialog] = useState<BudgetItem | null>(null);
-  const [showExpenditures, setShowExpenditures] = useState<BudgetItem | null>(null);
-  const [showAddExpenditure, setShowAddExpenditure] = useState<BudgetItem | null>(null);
-  const [expandedRow, setExpandedRow] = useState<number | null>(null);
-  const [editingBudgetId, setEditingBudgetId] = useState<number | null>(null);
-  const [editingBudgetValue, setEditingBudgetValue] = useState<string>('');
 
-  // Fetch budget items
-  const { data: budgetData, isLoading } = useQuery({
-    queryKey: ['budget', search, categoryFilter, statusFilter, divisionFilter, fiscalYearFilter, page],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (search) params.append('search', search);
-      if (categoryFilter !== 'all') params.append('category', categoryFilter);
-      if (statusFilter !== 'all') params.append('status', statusFilter);
-      if (divisionFilter !== 'all') params.append('division', divisionFilter);
-      if (fiscalYearFilter !== 'all') params.append('fiscalYear', fiscalYearFilter);
-      params.append('page', String(page));
-      params.append('limit', '20');
-      const response = await apiClient.get(`/budget?${params.toString()}`);
-      return response.data;
-    },
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [formItem, setFormItem] = useState<BudgetItem | null>(null);
+  const [tab, setTab] = useState('summary');
+
+  const params = useMemo(
+    () => ({
+      search: search || undefined,
+      category: categoryFilter !== 'all' ? categoryFilter : undefined,
+      status: statusFilter !== 'all' ? statusFilter : undefined,
+      division: divisionFilter !== 'all' ? divisionFilter : undefined,
+      scope: scopeFilter === 'all' ? undefined : (scopeFilter as 'division' | 'programme'),
+      fiscalYear: fiscalYearFilter !== 'all' ? fiscalYearFilter : undefined,
+      page,
+      limit: 20,
+    }),
+    [search, categoryFilter, statusFilter, divisionFilter, scopeFilter, fiscalYearFilter, page]
+  );
+
+  const { data: listData, isLoading } = useQuery({
+    queryKey: ['budget', params],
+    queryFn: () => budgetApi.list(params),
   });
 
-  // Fetch summary
-  const { data: summaryData } = useQuery({
-    queryKey: ['budget-summary', fiscalYearFilter],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (fiscalYearFilter !== 'all') params.append('fiscalYear', fiscalYearFilter);
-      const response = await apiClient.get(`/budget/summary?${params.toString()}`);
-      return response.data.data as BudgetSummary;
-    },
+  // Years for the filter. Approved years come from the server; the current
+  // window is included so a brand-new empty year is still selectable.
+  const { data: fiscalYears } = useQuery({
+    queryKey: ['budget-fiscal-years'],
+    queryFn: () => budgetApi.fiscalYears(),
   });
+  const yearOptions = useMemo(() => {
+    const years = new Set<string>(
+      (fiscalYears ?? [])
+        .map((year) => year.fiscalYear)
+        .filter((year) => year !== 'Unassigned')
+    );
+    const current = new Date().getFullYear();
+    for (let offset = -4; offset <= 2; offset += 1) years.add(String(current + offset));
+    return [...years].sort().reverse();
+  }, [fiscalYears]);
 
-  // Fetch expenditures for dialog
-  const { data: expendituresData, isLoading: isLoadingExpenditures } = useQuery({
-    queryKey: ['budget-expenditures', showExpenditures?.id],
-    queryFn: async () => {
-      if (!showExpenditures) return [];
-      const response = await apiClient.get(`/budget/${showExpenditures.id}/expenditures`);
-      return response.data.data as BudgetExpenditure[];
-    },
-    enabled: !!showExpenditures,
-  });
-
-  // Create budget item mutation
-  const createMutation = useMutation({
-    mutationFn: async (data: BudgetForm) => {
-      const response = await apiClient.post('/budget', data);
-      return response.data;
-    },
-    onSuccess: () => {
-      toast.success('Budget item created');
-      queryClient.invalidateQueries({ queryKey: ['budget'] });
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] });
-      setShowCreateDialog(false);
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Failed to create budget item');
-    },
-  });
-
-  // Update budget item mutation
-  const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: Partial<BudgetForm> }) => {
-      const response = await apiClient.put(`/budget/${id}`, data);
-      return response.data;
-    },
-    onSuccess: () => {
-      toast.success('Budget item updated');
-      queryClient.invalidateQueries({ queryKey: ['budget'] });
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] });
-      setShowUpdateDialog(null);
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Failed to update budget item');
-    },
-  });
-
-  // Delete budget item mutation
   const deleteMutation = useMutation({
-    mutationFn: async (id: number) => {
-      const response = await apiClient.delete(`/budget/${id}`);
-      return response.data;
-    },
+    mutationFn: (id: number) => budgetApi.remove(id),
     onSuccess: () => {
-      toast.success('Budget item deleted');
       queryClient.invalidateQueries({ queryKey: ['budget'] });
       queryClient.invalidateQueries({ queryKey: ['budget-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-fiscal-years'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-options'] });
+      toast.success('Budget request deleted');
     },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Failed to delete budget item');
-    },
+    onError: (error: any) =>
+      toast.error(budgetErrorMessage(error, 'Could not delete the budget request')),
   });
 
-  // Add expenditure mutation
-  const addExpenditureMutation = useMutation({
-    mutationFn: async ({ budgetItemId, data }: { budgetItemId: number; data: ExpenditureForm }) => {
-      const response = await apiClient.post(`/budget/${budgetItemId}/expenditures`, data);
-      return response.data;
-    },
-    onSuccess: () => {
-      toast.success('Expenditure added');
-      queryClient.invalidateQueries({ queryKey: ['budget'] });
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['budget-expenditures'] });
-      setShowAddExpenditure(null);
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Failed to add expenditure');
-    },
-  });
+  const items = listData?.data ?? [];
+  const meta = listData?.meta;
 
-  // Delete expenditure mutation
-  const deleteExpenditureMutation = useMutation({
-    mutationFn: async ({ budgetItemId, expId }: { budgetItemId: number; expId: number }) => {
-      const response = await apiClient.delete(`/budget/${budgetItemId}/expenditures/${expId}`);
-      return response.data;
-    },
-    onSuccess: () => {
-      toast.success('Expenditure deleted');
-      queryClient.invalidateQueries({ queryKey: ['budget'] });
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['budget-expenditures'] });
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Failed to delete expenditure');
-    },
-  });
+  const formatCurrency = (amount: number, currency = 'MYR') =>
+    new Intl.NumberFormat('en-MY', {
+      style: 'currency',
+      currency: currency || 'MYR',
+      minimumFractionDigits: 2,
+    }).format(Number(amount) || 0);
 
-  // Quick edit allocated budget mutation
-  const quickEditMutation = useMutation({
-    mutationFn: async ({ id, allocatedBudget }: { id: number; allocatedBudget: number }) => {
-      const response = await apiClient.put(`/budget/${id}`, { allocatedBudget });
-      return response.data;
-    },
-    onSuccess: () => {
-      toast.success('Budget updated');
-      queryClient.invalidateQueries({ queryKey: ['budget'] });
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] });
-      setEditingBudgetId(null);
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Failed to update budget');
-    },
-  });
-
-  const handleQuickEdit = (item: BudgetItem) => {
-    setEditingBudgetId(item.id);
-    setEditingBudgetValue(item.allocatedBudget.toString());
+  const openCreate = () => {
+    setFormItem(null);
+    setFormOpen(true);
   };
 
-  const handleQuickEditSave = () => {
-    if (editingBudgetId && editingBudgetValue) {
-      const newValue = parseFloat(editingBudgetValue);
-      if (!isNaN(newValue) && newValue >= 0) {
-        quickEditMutation.mutate({ id: editingBudgetId, allocatedBudget: newValue });
-      } else {
-        toast.error('Please enter a valid budget amount');
-      }
-    }
+  const openEdit = (item: BudgetItem) => {
+    setDetailId(null);
+    setFormItem(item);
+    setFormOpen(true);
   };
-
-  const handleQuickEditCancel = () => {
-    setEditingBudgetId(null);
-    setEditingBudgetValue('');
-  };
-
-  const budgetItems = budgetData?.data || [];
-  const summary = summaryData;
-  const meta = budgetData?.meta;
 
   const columns: DataTableColumn<BudgetItem>[] = [
     {
-      key: 'expand',
-      header: '',
-      width: 'w-8',
+      key: 'fiscalYear',
+      header: 'Fiscal year',
+      width: 'w-24',
+      render: (item) => <span className="tabular-nums">{item.fiscalYear || '—'}</span>,
+    },
+    {
+      key: 'scope',
+      header: 'Scope',
       render: (item) =>
-        expandedRow === item.id ? (
-          <ChevronUp className="h-4 w-4" />
+        item.internalProject ? (
+          <Badge variant="outline" className="gap-1">
+            Programme · {item.internalProject.name}
+          </Badge>
         ) : (
-          <ChevronDown className="h-4 w-4" />
+          <Badge variant="secondary">{divisionLabel(item.division)}</Badge>
         ),
     },
     {
-      key: 'category',
-      header: 'Category',
-      render: (item) => <Badge variant="outline">{item.category}</Badge>,
-    },
-    {
       key: 'description',
-      header: 'Description',
+      header: 'Budget',
       className: 'font-medium',
-      accessor: (item) => item.description,
-    },
-    {
-      key: 'division',
-      header: 'Division',
-      render: (item) => <Badge variant="secondary">{divisionLabel(item.division)}</Badge>,
+      render: (item) => (
+        <div>
+          <p className="font-medium">{item.description}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {item.lines?.length ?? 0} item{item.lines?.length === 1 ? '' : 's'}
+          </p>
+        </div>
+      ),
     },
     {
       key: 'requestor',
-      header: 'Requestor',
-      accessor: (item) => item.requestor,
+      header: 'Requested by',
+      accessor: (item) => item.requestedBy?.name ?? item.requestor,
+    },
+    {
+      key: 'category',
+      header: 'Categories',
+      render: (item) => {
+        const values = Array.from(
+          new Set((item.lines ?? []).map((line) => line.category).filter(Boolean))
+        );
+        if (values.length === 0) values.push(item.category);
+        return (
+          <div className="flex flex-wrap gap-1">
+            {values.slice(0, 2).map((value) => (
+              <Badge key={value} variant="outline" className="text-[10px]">
+                {categoryLabel(value)}
+              </Badge>
+            ))}
+            {values.length > 2 && (
+              <Badge variant="secondary" className="text-[10px]">
+                +{values.length - 2}
+              </Badge>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'allocated',
       header: 'Allocated',
       align: 'right',
-      render: (item) =>
-        editingBudgetId === item.id ? (
-          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-            <Input
-              type="number"
-              value={editingBudgetValue}
-              onChange={(e) => setEditingBudgetValue(e.target.value)}
-              className="w-24 h-7 text-right text-sm"
-              min="0"
-              step="0.01"
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleQuickEditSave();
-                if (e.key === 'Escape') handleQuickEditCancel();
-              }}
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={handleQuickEditSave}
-              className="h-7 w-7 p-0 text-green-600"
-            >
-              <Check className="h-4 w-4" />
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={handleQuickEditCancel}
-              className="h-7 w-7 p-0 text-gray-500"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        ) : (
-          <span
-            className="cursor-pointer hover:bg-blue-500/10 px-1 rounded"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleQuickEdit(item);
-            }}
-            title="Click to edit budget"
-          >
-            {formatCurrency(item.allocatedBudget, item.currency)}
-          </span>
-        ),
+      render: (item) => (
+        <span className="tabular-nums">{formatCurrency(item.allocatedBudget, item.currency)}</span>
+      ),
     },
     {
       key: 'utilized',
@@ -344,60 +238,52 @@ export function BudgetPage() {
       header: 'Balance',
       align: 'right',
       render: (item) => (
-        <span className={`font-medium ${getBalanceColor(item.utilizedBudget, item.allocatedBudget)}`}>
-          {formatCurrency(item.allocatedBudget - item.utilizedBudget, item.currency)}
+        <span
+          className={`font-medium tabular-nums ${balanceClass(
+            Number(item.utilizedBudget),
+            Number(item.allocatedBudget)
+          )}`}
+        >
+          {formatCurrency(
+            Number(item.allocatedBudget) - Number(item.utilizedBudget),
+            item.currency
+          )}
         </span>
       ),
     },
     {
       key: 'status',
       header: 'Status',
-      render: (item) => {
-        const label = statuses.find((s) => s.value === item.status)?.label ?? item.status;
-        const tone =
-          item.status === 'approved' || item.status === 'active'
-            ? 'bg-green-500/15 text-green-700 dark:text-green-400 border-green-500/20'
-            : item.status === 'closed'
-              ? 'bg-muted text-muted-foreground border-border'
-              : 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-500/20';
-        return <Badge className={tone}>{label}</Badge>;
-      },
+      render: (item) => <StatusBadge domain="budget" value={item.status} />,
     },
     {
       key: 'actions',
       header: 'Actions',
       width: 'w-24',
       render: (item) => (
-        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-          <Can permission="budget.manage">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowUpdateDialog(item)}
-            >
-              <Edit2 className="h-4 w-4" />
-            </Button>
-          </Can>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowExpenditures(item)}
-          >
-            <Package className="h-4 w-4" />
+        <div className="flex gap-1" onClick={(event) => event.stopPropagation()}>
+          <Button variant="ghost" size="sm" title="View" onClick={() => setDetailId(item.id)}>
+            <Eye className="h-4 w-4" />
           </Button>
           <Can permission="budget.manage">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                if (confirm('Delete this budget item?')) {
-                  deleteMutation.mutate(item.id);
-                }
-              }}
-              className="text-red-600 hover:text-red-700"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            {EDITABLE.has(item.status) && (
+              <Button variant="ghost" size="sm" title="Edit" onClick={() => openEdit(item)}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+            )}
+            {DELETABLE.has(item.status) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive"
+                title="Delete"
+                onClick={() => {
+                  if (confirm(`Delete "${item.description}"?`)) deleteMutation.mutate(item.id);
+                }}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
           </Can>
         </div>
       ),
@@ -405,678 +291,190 @@ export function BudgetPage() {
   ];
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
+    <div className="space-y-6 p-6">
       <PageHeader
         title="Budget Control"
-        description="Track IT division budgets, allocations, and expenditures"
+        description="Request, review and track division and programme budgets by fiscal year."
       >
         <Can permission="budget.manage">
-          <Button onClick={() => setShowCreateDialog(true)}>
+          <Button onClick={openCreate}>
             <Plus className="mr-2 h-4 w-4" />
-            New Budget Item
+            New budget request
           </Button>
         </Can>
       </PageHeader>
 
-      {/* Summary Cards */}
-      {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <StatCard
-            label="Total Allocated"
-            value={formatCurrency(summary.totalAllocated)}
-            valueClassName="text-blue-600"
-            icon={DollarSign}
-            iconClassName="text-blue-500"
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 p-1">
+          <TabsTrigger value="summary">Summary</TabsTrigger>
+          <TabsTrigger value="budgets">Budgets</TabsTrigger>
+          <TabsTrigger value="fiscal-years">Fiscal years</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="summary" className="mt-4">
+          <BudgetSummaryTab
+            canApprove={canApprove}
+            onNavigate={(next) => {
+              // Budget approvals live in the consolidated inbox.
+              if (next === 'approvals') navigate('/approvals');
+              else setTab('budgets');
+            }}
           />
-          <StatCard
-            label="Total Utilized"
-            value={formatCurrency(summary.totalUtilized)}
-            valueClassName="text-orange-600"
-            icon={TrendingUp}
-            iconClassName="text-orange-500"
-          />
-          <StatCard
-            label="Total Balance"
-            value={formatCurrency(summary.totalBalance)}
-            valueClassName={getBalanceColor(summary.totalUtilized, summary.totalAllocated)}
-            icon={TrendingDown}
-            iconClassName="text-green-500"
-          />
-          <StatCard
-            label="Utilization"
-            value={
+        </TabsContent>
+
+        <TabsContent value="budgets" className="mt-4 space-y-4">
+          <DataTable
+            columns={columns}
+            data={items}
+            loading={isLoading}
+            loadingRows={5}
+            onRowClick={(item) => setDetailId(item.id)}
+            search={{
+              value: search,
+              onChange: (value) => {
+                setSearch(value);
+                setPage(1);
+              },
+              placeholder: 'Search budget requests…',
+            }}
+            filters={
               <>
-                {summary.utilizationPercent}%
-                <ProgressBar value={summary.utilizationPercent} tone="auto" className="mt-2" />
+                <Select
+                  value={fiscalYearFilter}
+                  onValueChange={(value) => {
+                    setFiscalYearFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-full sm:w-[150px]">
+                    <SelectValue placeholder="All years" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All fiscal years</SelectItem>
+                    {yearOptions.map((year) => (
+                      <SelectItem key={year} value={year}>
+                        FY {year}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  value={scopeFilter}
+                  onValueChange={(value) => {
+                    setScopeFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-full sm:w-[145px]">
+                    <SelectValue placeholder="All scopes" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All scopes</SelectItem>
+                    <SelectItem value="division">Division</SelectItem>
+                    <SelectItem value="programme">Programme</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  value={categoryFilter}
+                  onValueChange={(value) => {
+                    setCategoryFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-full sm:w-[160px]">
+                    <SelectValue placeholder="All categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All categories</SelectItem>
+                    {categories.map((category) => (
+                      <SelectItem key={category.value} value={category.value}>
+                        {category.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  value={divisionFilter}
+                  onValueChange={(value) => {
+                    setDivisionFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-full sm:w-[160px]">
+                    <SelectValue placeholder="All divisions" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All divisions</SelectItem>
+                    {divisions.map((division) => (
+                      <SelectItem key={division.value} value={division.value}>
+                        {division.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  value={statusFilter}
+                  onValueChange={(value) => {
+                    setStatusFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-full sm:w-[170px]">
+                    <SelectValue placeholder="All statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    {statuses.map((status) => (
+                      <SelectItem key={status.value} value={status.value}>
+                        {status.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </>
             }
-            icon={Package}
-            iconClassName="text-purple-500"
+            pagination={
+              meta
+                ? {
+                    page,
+                    totalPages: meta.lastPage,
+                    onPageChange: setPage,
+                    totalItems: meta.total,
+                    itemsPerPage: 20,
+                  }
+                : undefined
+            }
+            emptyIcon={DollarSign}
+            emptyTitle="No budget requests"
+            emptyDescription="Create a budget request for a division or an internal project/programme."
           />
-        </div>
-      )}
+        </TabsContent>
 
-      {/* Category Breakdown */}
-      {summary && summary.categories.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Budget by Category</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {summary.categories.map((cat) => (
-                <div key={cat.name} className="flex items-center gap-4">
-                  <div className="w-32 font-medium">{cat.name}</div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between text-sm mb-1">
-                      <span>{formatCurrency(cat.utilized)} / {formatCurrency(cat.allocated)}</span>
-                      <span>{cat.utilizationPercent}%</span>
-                    </div>
-                    <ProgressBar value={cat.utilizationPercent} tone="auto" />
-                  </div>
-                  <div className="w-24 text-right text-sm font-medium">
-                    {formatCurrency(cat.balance)} left
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+        <TabsContent value="fiscal-years" className="mt-4">
+          <BudgetFiscalYearTab onOpenBudget={setDetailId} />
+        </TabsContent>
+      </Tabs>
 
-      <DataTable
-        columns={columns}
-        data={budgetItems}
-        loading={isLoading}
-        loadingRows={5}
-        onRowClick={(item) => setExpandedRow(expandedRow === item.id ? null : item.id)}
-        search={{
-          value: search,
-          onChange: (v) => { setSearch(v); setPage(1); },
-          placeholder: 'Search budget items...',
-        }}
-        filters={
-          <>
-            <Select value={categoryFilter} onValueChange={(val) => { setCategoryFilter(val); setPage(1); }}>
-              <SelectTrigger className="w-full sm:w-[160px]">
-                <SelectValue placeholder="All Categories" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Categories</SelectItem>
-                {categories.map((cat) => (
-                  <SelectItem key={cat.value} value={cat.value}>{cat.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={(val) => { setStatusFilter(val); setPage(1); }}>
-              <SelectTrigger className="w-full sm:w-[140px]">
-                <SelectValue placeholder="All Statuses" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                {statuses.map((s) => (
-                  <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={divisionFilter} onValueChange={(val) => { setDivisionFilter(val); setPage(1); }}>
-              <SelectTrigger className="w-full sm:w-[140px]">
-                <SelectValue placeholder="All Divisions" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Divisions</SelectItem>
-                {divisions.map((div) => (
-                  <SelectItem key={div.value} value={div.value}>{div.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Input
-              placeholder="Fiscal Year (e.g. 2024)"
-              value={fiscalYearFilter === 'all' ? '' : fiscalYearFilter}
-              onChange={(e) => { setFiscalYearFilter(e.target.value || 'all'); setPage(1); }}
-              className="w-full sm:w-[170px]"
-            />
-          </>
-        }
-        pagination={
-          meta
-            ? {
-                page,
-                totalPages: meta.lastPage,
-                onPageChange: setPage,
-                totalItems: meta.total,
-                itemsPerPage: 20,
-              }
-            : undefined
-        }
-        emptyIcon={DollarSign}
-        emptyTitle="No budget items found"
-        emptyDescription="Create a new budget item to get started."
-        renderRowAfter={(item) => {
-          if (expandedRow !== item.id) return null;
-          const utilizationPercent = item.allocatedBudget > 0
-            ? (item.utilizedBudget / item.allocatedBudget) * 100
-            : 0;
-          return (
-            <TableRow>
-              <TableCell colSpan={columns.length} className="bg-muted/30">
-                <div className="p-4 space-y-3">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                    <div>
-                      <span className="text-muted-foreground">Division:</span>
-                      <p className="font-medium">{divisionLabel(item.division)}</p>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Currency:</span>
-                      <p className="font-medium">{item.currency}</p>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Fiscal Year:</span>
-                      <p className="font-medium">{item.fiscalYear || '-'}</p>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Utilization:</span>
-                      <p className="font-medium">{utilizationPercent.toFixed(1)}%</p>
-                    </div>
-                  </div>
-                  {item.details && (
-                    <div>
-                      <span className="text-muted-foreground text-sm">Details:</span>
-                      <p className="mt-1">{item.details}</p>
-                    </div>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setShowAddExpenditure(item)}
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Expenditure
-                  </Button>
-                </div>
-              </TableCell>
-            </TableRow>
-          );
-        }}
+      <BudgetDetailSheet
+        budgetId={detailId}
+        open={detailId !== null}
+        onOpenChange={(open) => !open && setDetailId(null)}
+        onEdit={openEdit}
       />
 
-      {/* Create Budget Item Dialog */}
-      {showCreateDialog && (
-        <BudgetItemDialog
-          onSubmit={(data) => createMutation.mutate(data)}
-          onClose={() => setShowCreateDialog(false)}
-          isSubmitting={createMutation.isPending}
-        />
-      )}
-
-      {/* Update Budget Item Dialog */}
-      {showUpdateDialog && (
-        <BudgetItemDialog
-          item={showUpdateDialog}
-          onSubmit={(data) => updateMutation.mutate({ id: showUpdateDialog.id, data })}
-          onClose={() => setShowUpdateDialog(null)}
-          isSubmitting={updateMutation.isPending}
-        />
-      )}
-
-      {/* View Expenditures Dialog */}
-      {showExpenditures && (
-        <ExpendituresDialog
-          item={showExpenditures}
-          expenditures={expendituresData || []}
-          isLoading={isLoadingExpenditures}
-          onClose={() => setShowExpenditures(null)}
-          onAddExpenditure={() => {
-            setShowAddExpenditure(showExpenditures);
-            setShowExpenditures(null);
+      {formOpen && (
+        <BudgetFormDialog
+          item={formItem}
+          onClose={() => {
+            setFormOpen(false);
+            setFormItem(null);
           }}
-          onDeleteExpenditure={(expId) => {
-            deleteExpenditureMutation.mutate({ budgetItemId: showExpenditures.id, expId });
-          }}
-        />
-      )}
-
-      {/* Add Expenditure Dialog */}
-      {showAddExpenditure && (
-        <ExpenditureDialog
-          onSubmit={(data) => addExpenditureMutation.mutate({ budgetItemId: showAddExpenditure.id, data })}
-          onClose={() => setShowAddExpenditure(null)}
-          isSubmitting={addExpenditureMutation.isPending}
-          currency={showAddExpenditure.currency}
         />
       )}
     </div>
-  );
-}
-
-// ── Budget Item Create/Edit Dialog ───────────────────────────────────────────
-
-function BudgetItemDialog({
-  item,
-  onSubmit,
-  onClose,
-  isSubmitting,
-}: {
-  item?: BudgetItem;
-  onSubmit: (data: BudgetForm) => void;
-  onClose: () => void;
-  isSubmitting: boolean;
-}) {
-  const [form, setForm] = useState<BudgetForm>({
-    projectId: item?.projectId || null,
-    division: item?.division || 'IT',
-    category: item?.category || '',
-    description: item?.description || '',
-    details: item?.details || '',
-    requestor: item?.requestor || '',
-    allocatedBudget: item?.allocatedBudget || 0,
-    poNumber: item?.poNumber || '',
-    currency: item?.currency || 'MYR',
-    status: item?.status || 'request',
-    fiscalYear: item?.fiscalYear || new Date().getFullYear().toString(),
-    metadata: item?.metadata || null,
-  });
-
-  const { data: categoryData } = useReferenceData('budget_category');
-  const { data: statusData } = useReferenceData('status_budget');
-  const { data: divisionData } = useReferenceData('division');
-  const { data: currencyData } = useReferenceData('currency');
-  const categories = toSelectOptions(categoryData);
-  const statuses = toSelectOptions(statusData);
-  const divisions = toSelectOptions(divisionData);
-  const currencies = toSelectOptions(currencyData);
-
-  // Fetch users for requestor dropdown
-  const [users, setUsers] = useState<{ id: number; name: string; email: string }[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(true);
-
-  // Fetch category breakdown for dynamic budget display
-  const [categoryBreakdown, setCategoryBreakdown] = useState<BudgetCategorySummary[]>([]);
-
-  useEffect(() => {
-    const fetchUsers = async () => {
-      try {
-        const response = await apiClient.get('/admin/users/list');
-        setUsers(response.data.data || []);
-      } catch (error) {
-        console.error('Failed to fetch users:', error);
-      } finally {
-        setLoadingUsers(false);
-      }
-    };
-    fetchUsers();
-  }, []);
-
-  useEffect(() => {
-    const fetchCategoryBreakdown = async () => {
-      try {
-        const response = await apiClient.get('/budget/summary');
-        setCategoryBreakdown(response.data.data?.categories || []);
-      } catch (error) {
-        console.error('Failed to fetch category breakdown:', error);
-      }
-    };
-    fetchCategoryBreakdown();
-  }, []);
-
-  // Get current category's approved budget breakdown
-  const currentCategoryBreakdown = categoryBreakdown.find(cat => cat.name === form.category);
-
-  const handleSubmit = () => {
-    onSubmit(form);
-  };
-
-  return (
-    <FormDialog
-      open
-      onOpenChange={onClose}
-      title={item ? 'Edit Budget Item' : 'Create Budget Item'}
-      description={item ? 'Update budget item details' : 'Add a new budget item to track'}
-      maxWidth="lg"
-      onSubmit={handleSubmit}
-      submitLabel={item ? 'Update' : 'Create'}
-      isSubmitting={isSubmitting}
-    >
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label>Category *</Label>
-          <Select value={form.category} onValueChange={(val) => setForm({ ...form, category: val })}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select category" />
-            </SelectTrigger>
-            <SelectContent>
-              {categories.map((cat) => (
-                <SelectItem key={cat.value} value={cat.value}>{cat.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label>Status</Label>
-          <Select value={form.status} onValueChange={(val) => setForm({ ...form, status: val })}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select status" />
-            </SelectTrigger>
-            <SelectContent>
-              {statuses.map((s) => (
-                <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-      <div>
-        <Label>Description *</Label>
-        <Input
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-          placeholder="e.g. Server upgrade for production"
-          required
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label>Requestor *</Label>
-          <Select value={form.requestor} onValueChange={(val) => setForm({ ...form, requestor: val })}>
-            <SelectTrigger>
-              <SelectValue placeholder={loadingUsers ? "Loading users..." : "Select requestor"} />
-            </SelectTrigger>
-            <SelectContent>
-              {users.map((user) => (
-                <SelectItem key={user.id} value={user.name}>
-                  {user.name} ({user.email})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label>Division *</Label>
-          <Select value={form.division} onValueChange={(val) => setForm({ ...form, division: val })}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select division" />
-            </SelectTrigger>
-            <SelectContent>
-              {divisions.map((div) => (
-                <SelectItem key={div.value} value={div.value}>{div.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-      <div className="grid grid-cols-3 gap-4">
-        <div>
-          <Label>Allocated Budget *</Label>
-          <Input
-            type="number"
-            value={form.allocatedBudget || ''}
-            onChange={(e) => setForm({ ...form, allocatedBudget: parseFloat(e.target.value) || 0 })}
-            placeholder="0.00"
-            min="0"
-            step="0.01"
-            required
-          />
-        </div>
-        <div>
-          <Label>Currency</Label>
-          <Select value={form.currency} onValueChange={(val) => setForm({ ...form, currency: val })}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {currencies.map((c) => (
-                <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label>Fiscal Year</Label>
-          <Input
-            value={form.fiscalYear || ''}
-            onChange={(e) => setForm({ ...form, fiscalYear: e.target.value })}
-            placeholder="e.g. 2024"
-          />
-        </div>
-      </div>
-
-      {/* Dynamic Budget Breakdown by Category */}
-      {form.category && currentCategoryBreakdown && (
-        <div className="bg-muted/30 rounded-lg p-4 border border-border/50">
-          <h4 className="text-sm font-medium text-foreground mb-3">
-            Budget Breakdown for {form.category}
-          </h4>
-          <div className="grid grid-cols-3 gap-4 text-sm">
-            <div>
-              <p className="text-muted-foreground">Total Allocated</p>
-              <p className="font-bold text-blue-600">{formatCurrency(currentCategoryBreakdown.allocated)}</p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Total Utilized</p>
-              <p className="font-bold text-orange-600">{formatCurrency(currentCategoryBreakdown.utilized)}</p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Available Balance</p>
-              <p className="font-bold text-green-600">{formatCurrency(currentCategoryBreakdown.balance)}</p>
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-              <span>Utilization: {currentCategoryBreakdown.utilizationPercent}%</span>
-              <span>{formatCurrency(currentCategoryBreakdown.balance)} remaining</span>
-            </div>
-            <ProgressBar value={currentCategoryBreakdown.utilizationPercent} tone="auto" />
-          </div>
-          <p className="text-xs text-muted-foreground mt-2">
-            Your new allocation will be: {formatCurrency(currentCategoryBreakdown.allocated + form.allocatedBudget)}
-          </p>
-        </div>
-      )}
-
-      <div>
-        <Label>Details</Label>
-        <Textarea
-          value={form.details || ''}
-          onChange={(e) => setForm({ ...form, details: e.target.value })}
-          placeholder="Additional details about this budget item"
-          rows={3}
-        />
-      </div>
-    </FormDialog>
-  );
-}
-
-// ── View Expenditures Dialog ─────────────────────────────────────────────────
-
-function ExpendituresDialog({
-  item,
-  expenditures,
-  isLoading,
-  onClose,
-  onAddExpenditure,
-  onDeleteExpenditure,
-}: {
-  item: BudgetItem;
-  expenditures: BudgetExpenditure[];
-  isLoading: boolean;
-  onClose: () => void;
-  onAddExpenditure: () => void;
-  onDeleteExpenditure: (expId: number) => void;
-}) {
-  const totalSpent = expenditures.reduce((sum, exp) => sum + exp.amount, 0);
-
-  return (
-    <FormDialog
-      open
-      onOpenChange={onClose}
-      title={`Expenditures for ${item.description}`}
-      description={`${formatCurrency(item.utilizedBudget, item.currency)} spent of ${formatCurrency(item.allocatedBudget, item.currency)}`}
-      maxWidth="lg"
-      footer={
-        <div className="flex justify-between items-center pt-4 border-t">
-          <div className="text-sm text-muted-foreground">
-            Total: <span className="font-bold text-foreground">{formatCurrency(totalSpent, item.currency)}</span>
-          </div>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={onClose}>Close</Button>
-            <Button type="button" onClick={onAddExpenditure}>
-              <Plus className="w-4 h-4 mr-2" />
-              Add Expenditure
-            </Button>
-          </div>
-        </div>
-      }
-    >
-        <div className="flex-1 overflow-auto">
-          {isLoading ? (
-            <div className="space-y-2 p-4">
-              {[...Array(3)].map((_, i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
-            </div>
-          ) : expenditures.length === 0 ? (
-            <div className="text-center py-8">
-              <Package className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
-              <p className="text-muted-foreground">No expenditures recorded yet</p>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Vendor</TableHead>
-                  <TableHead>Invoice #</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="w-10"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {expenditures.map((exp) => (
-                  <TableRow key={exp.id}>
-                    <TableCell>{exp.expenditureDate ? new Date(exp.expenditureDate).toLocaleDateString() : '-'}</TableCell>
-                    <TableCell>{exp.description}</TableCell>
-                    <TableCell>{exp.vendor || '-'}</TableCell>
-                    <TableCell>{exp.invoiceNumber || '-'}</TableCell>
-                    <TableCell className="text-right font-medium">
-                      {formatCurrency(exp.amount, item.currency)}
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          if (confirm('Delete this expenditure?')) {
-                            onDeleteExpenditure(exp.id);
-                          }
-                        }}
-                        className="h-7 w-7 p-0 text-red-600 hover:text-red-700"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
-    </FormDialog>
-  );
-}
-
-// ── Add Expenditure Dialog ───────────────────────────────────────────────────
-
-function ExpenditureDialog({
-  onSubmit,
-  onClose,
-  isSubmitting,
-  currency = 'MYR',
-}: {
-  onSubmit: (data: ExpenditureForm) => void;
-  onClose: () => void;
-  isSubmitting: boolean;
-  currency?: string;
-}) {
-  const [form, setForm] = useState<ExpenditureForm>({
-    amount: 0,
-    description: '',
-    vendor: '',
-    invoiceNumber: '',
-    poNumber: '',
-    expenditureDate: new Date().toISOString().split('T')[0],
-  });
-
-  const handleSubmit = () => {
-    onSubmit(form);
-  };
-
-  return (
-    <FormDialog
-      open
-      onOpenChange={onClose}
-      title="Add Expenditure"
-      description="Record a new expenditure for this budget item"
-      maxWidth="md"
-      onSubmit={handleSubmit}
-      submitLabel="Add Expenditure"
-      isSubmitting={isSubmitting}
-    >
-      <div>
-        <Label>Amount ({currency}) *</Label>
-        <Input
-          type="number"
-          value={form.amount || ''}
-          onChange={(e) => setForm({ ...form, amount: parseFloat(e.target.value) || 0 })}
-          placeholder="0.00"
-          min="0"
-          step="0.01"
-          required
-        />
-      </div>
-      <div>
-        <Label>Description *</Label>
-        <Input
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-          placeholder="e.g. Vendor payment for server"
-          required
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label>Vendor</Label>
-          <Input
-            value={form.vendor || ''}
-            onChange={(e) => setForm({ ...form, vendor: e.target.value })}
-            placeholder="e.g. Dell Technologies"
-          />
-        </div>
-        <div>
-          <Label>Invoice Number</Label>
-          <Input
-            value={form.invoiceNumber || ''}
-            onChange={(e) => setForm({ ...form, invoiceNumber: e.target.value })}
-            placeholder="e.g. INV-2024-001"
-          />
-        </div>
-      </div>
-      <div>
-        <Label>PO Number</Label>
-        <Input
-          value={form.poNumber || ''}
-          onChange={(e) => setForm({ ...form, poNumber: e.target.value })}
-          placeholder="e.g. PO-2024-001"
-        />
-      </div>
-      <div>
-        <Label>Expenditure Date</Label>
-        <DatePicker
-          value={form.expenditureDate || ''}
-          onChange={(v) => setForm({ ...form, expenditureDate: v })}
-        />
-      </div>
-    </FormDialog>
   );
 }

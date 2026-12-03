@@ -177,7 +177,7 @@ export function DateTimePicker({
             // label-to-control gap doubles. `bg-transparent` likewise matches
             // those controls — `outline` would paint `bg-background`, which is
             // a different surface from the `bg-card` the field sits on.
-            'flex h-9 w-full justify-between bg-transparent px-3 text-left font-normal',
+            'flex h-9 w-full justify-between bg-transparent px-3 text-left font-normal dark:border-gray-700 border',
             !value && 'text-muted-foreground',
             className
           )}

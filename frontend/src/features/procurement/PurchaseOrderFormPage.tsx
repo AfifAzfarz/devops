@@ -26,6 +26,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { PageHeader } from '@/components/layout/PageHeader';
 import apiClient from '@/api/client';
 import { formatMYR } from '@/lib/format';
+import { requisitionRef } from '@/lib/utils';
 import type { RequisitionForm } from '@/types';
 
 /**
@@ -219,10 +220,10 @@ export function PurchaseOrderFormPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           {sourcedRf ? (
-            <div className="flex items-center justify-between rounded-md border px-3 py-2.5">
+            <div className="flex items-center justify-between rounded-md border dark:border-gray-700 px-3 py-2.5">
               <div className="flex items-center gap-3">
                 <span className="font-mono text-sm font-medium">
-                  RF-{String(sourcedRf.id).padStart(4, '0')}
+                  {requisitionRef(sourcedRf)}
                 </span>
                 <StatusBadge domain="requisition" value={sourcedRf.status} />
                 <span className="truncate text-sm text-muted-foreground">
@@ -249,7 +250,7 @@ export function PurchaseOrderFormPage() {
                 onChange={(e) => setPickerQuery(e.target.value)}
                 placeholder="Search approved requisitions by number, purpose or division…"
               />
-              <div className="max-h-56 overflow-y-auto rounded-md border">
+              <div className="max-h-56 overflow-y-auto rounded-md border dark:border-gray-700">
                 {eligibleOptions.length === 0 ? (
                   <p className="p-4 text-sm text-muted-foreground">
                     No approved requisitions — this PO will be a standalone order.
@@ -263,7 +264,7 @@ export function PurchaseOrderFormPage() {
                       onClick={() => applySource(rf)}
                     >
                       <span className="flex items-center gap-2">
-                        <span className="font-mono font-medium">RF-{String(rf.id).padStart(4, '0')}</span>
+                        <span className="font-mono font-medium">{requisitionRef(rf)}</span>
                         <StatusBadge domain="requisition" value={rf.status} />
                         <span className="truncate text-muted-foreground">
                           {rf.purpose || rf.division || ''}

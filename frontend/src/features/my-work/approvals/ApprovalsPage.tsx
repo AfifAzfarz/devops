@@ -5,9 +5,11 @@ import {
   ClipboardCheck,
   Clock3,
   Inbox,
+  MessageSquareWarning,
   XCircle,
 } from 'lucide-react';
 import toast from '@/lib/toast';
+import { budgetApi } from '@/api/budget';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, type DataTableColumn } from '@/components/DataTable';
 import { Badge } from '@/components/ui/badge';
@@ -55,6 +57,7 @@ const MODULE_TABS: { value: ApprovalModule | 'all'; label: string }[] = [
   { value: 'deployment', label: 'Deployment' },
   { value: 'change', label: 'Change' },
   { value: 'enrollment', label: 'Enrollment' },
+  { value: 'budget', label: 'Budget' },
 ];
 
 const ageClasses = {
@@ -108,6 +111,10 @@ export function ApprovalsPage() {
       queryClient.invalidateQueries({ queryKey: ['timesheet'] });
       queryClient.invalidateQueries({ queryKey: ['deployments'] });
       queryClient.invalidateQueries({ queryKey: ['requisitions'] });
+      queryClient.invalidateQueries({ queryKey: ['budget'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-fiscal-years'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-detail'] });
       // A chain step is an approval by this person but not a finished record;
       // saying "Approved" there would suggest the requisition can be bought.
       const stillOpen = result.subjectStatus === 'under_review';
@@ -129,6 +136,27 @@ export function ApprovalsPage() {
   const requests = data?.data ?? [];
   const meta = data?.meta;
   const byModule = meta?.byModule ?? {};
+
+  // Budgets also support "request amendment", which the generic ledger does
+  // not model. The action stays a budget-specific call; the budget service
+  // settles every ledger row so the inbox and the budget page agree.
+  const amendMutation = useMutation({
+    mutationFn: ({ subjectId, note }: { subjectId: number; note: string }) =>
+      budgetApi.requestAmendment(subjectId, note),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['budget'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-fiscal-years'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-detail'] });
+      toast.success('Amendment requested');
+      setSelected(null);
+      setComment('');
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.error || 'Could not request an amendment'),
+  });
 
   const pendingTotal = useMemo(
     () => Object.values(byModule).reduce((sum, count) => sum + count, 0),
@@ -391,6 +419,11 @@ export function ApprovalsPage() {
                     <p className="text-xs text-muted-foreground">
                       The requester receives a notification with this note.
                     </p>
+                    {selected.module === 'budget' && (
+                      <p className="text-xs text-muted-foreground">
+                        A comment (3+ characters) is required to reject or request an amendment.
+                      </p>
+                    )}
                   </div>
                 )}
               </>
@@ -402,9 +435,27 @@ export function ApprovalsPage() {
               <Button variant="outline" onClick={() => setSelected(null)}>
                 Close
               </Button>
+              {selected.module === 'budget' && (
+                <Button
+                  variant="outline"
+                  disabled={amendMutation.isPending || comment.trim().length < 3}
+                  onClick={() =>
+                    amendMutation.mutate({
+                      subjectId: selected.subjectId,
+                      note: comment.trim(),
+                    })
+                  }
+                >
+                  <MessageSquareWarning className="mr-2 h-4 w-4" />
+                  Request amendment
+                </Button>
+              )}
               <Button
                 variant="destructive"
-                disabled={decideMutation.isPending}
+                disabled={
+                  decideMutation.isPending ||
+                  (selected.module === 'budget' && comment.trim().length < 3)
+                }
                 onClick={() =>
                   decideMutation.mutate({ id: selected.id, action: 'reject', note: comment })
                 }

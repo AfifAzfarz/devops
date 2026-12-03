@@ -590,8 +590,6 @@ function CreateTicketDialog({
   // Priority and source are master data, the same lists the API accepts.
   const { data: priorityData } = useReferenceData('ticket_priority');
   const priorities = toSelectOptions(priorityData) as { value: HelpdeskTicketPriority; label: string }[];
-  const { data: sourceData } = useReferenceData('ticket_source');
-  const sources = toSelectOptions(sourceData);
   const [form, setForm] = useState({
     title: '',
     description: '',

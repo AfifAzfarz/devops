@@ -29,6 +29,7 @@ const MODULES = [
   "deployment",
   "change",
   "enrollment",
+  "budget",
 ] as const;
 
 /** GET /api/approvals — my queue, grouped-ready. */
@@ -177,6 +178,7 @@ router.post(
         actorId: req.user!.id,
         action,
         comment: comment ?? null,
+        isSuperAdmin: Boolean(req.access?.isSuperAdmin),
       });
 
       res.status(200).json({

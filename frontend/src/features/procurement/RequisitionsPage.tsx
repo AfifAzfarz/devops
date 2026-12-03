@@ -35,7 +35,7 @@ import apiClient from '@/api/client';
 import { RequisitionForm } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
 import { useReferenceData, toSelectOptions } from '@/hooks/useReferenceData';
-import { formatDate, formatDateTime } from '@/lib/utils';
+import { formatDate, formatDateTime, requisitionRef } from '@/lib/utils';
 import toast from '@/lib/toast';
 
 function formatCurrency(amount: number): string {
@@ -117,6 +117,10 @@ export function RequisitionsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['requisitions'] });
+      // Close the confirmation dialog explicitly: the mutation can finish while
+      // `deletingForm` still holds the row, which used to leave the modal open
+      // over a record that no longer exists.
+      setDeletingForm(null);
       toast.success('Requisition form deleted');
     },
     onError: (err: any) => {
@@ -166,7 +170,7 @@ export function RequisitionsPage() {
       header: 'Ref #',
       className: 'font-mono text-sm font-medium',
       // Prefer the configured number (REQ-2026-0001); legacy rows predate it.
-      accessor: (form) => form.referenceNumber || `RF-${String(form.id).padStart(4, '0')}`,
+      accessor: (form) => requisitionRef(form),
     },
     {
       key: 'division',
@@ -442,8 +446,9 @@ export function RequisitionsPage() {
         open={!!deletingForm}
         onOpenChange={(open) => { if (!open) setDeletingForm(null); }}
         title="Delete Requisition"
-        description={`Are you sure you want to delete RF-${deletingForm ? String(deletingForm.id).padStart(4, '0') : ''}? This action cannot be undone.`}
+        description={`Are you sure you want to delete ${deletingForm ? requisitionRef(deletingForm) : 'this requisition'}? This action cannot be undone.`}
         onConfirm={() => deletingForm && deleteMutation.mutate(deletingForm.id)}
+        isConfirming={deleteMutation.isPending}
       />
     </div>
   );
@@ -493,7 +498,7 @@ function RequisitionViewDialog({
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Requisition Form ${item.referenceNumber || `RF-${String(item.id).padStart(4, '0')}`}</title>
+        <title>Requisition Form {requisitionRef(item)}</title>
         <style>
           * { margin: 0; padding: 0; box-sizing: border-box; }
           body { font-family: 'Roboto', Arial, sans-serif; padding: 20px; color: #000; }
@@ -528,7 +533,7 @@ function RequisitionViewDialog({
     <FormDialog
       open
       onOpenChange={onClose}
-      title={`Requisition Form ${item.referenceNumber || `RF-${String(item.id).padStart(4, '0')}`}`}
+      title={`Requisition Form ${requisitionRef(item)}`}
       maxWidth="xl"
       footer={
         <div className="flex justify-end gap-2 pt-2">
@@ -553,7 +558,7 @@ function RequisitionViewDialog({
             </div>
             <div className="text-right text-sm">
               <div className="font-bold text-base">REQUISITION FORM</div>
-              <div>{item.referenceNumber || `RF-${String(item.id).padStart(4, '0')}`}</div>
+              <div>{requisitionRef(item)}</div>
             </div>
           </div>
 

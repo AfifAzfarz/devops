@@ -1,13 +1,15 @@
 import { Router, Response, NextFunction } from "express";
 import { z } from "zod";
+import crypto from "crypto";
 import { authenticate } from "../middleware/auth.js";
 import { requirePermission } from "../middleware/rbac.js";
 import { validate } from "../middleware/validate.js";
 import { RequestWithUser } from "../types/index.js";
-import { NotFoundError } from "../lib/errors.js";
+import { AppError, NotFoundError } from "../lib/errors.js";
 import { logActivity } from "../middleware/activity.js";
 import prisma from "../config/database.js";
 import { generateReferenceNumber } from "../lib/numberGenerator.js";
+import { sendEmail, rfqInvitationEmail } from "../services/email.service.js";
 
 const router = Router();
 
@@ -49,6 +51,20 @@ const submitQuotationSchema = z.object({
   remarks: z.string().optional().nullable(),
   items: z.array(quotationItemSchema).optional(),
 });
+
+const sendRfqSchema = z.object({
+  vendorIds: z.array(z.number().int().positive()).min(1, "Select at least one vendor"),
+});
+
+const INVITATION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+function hashToken(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+function generateToken(): string {
+  return crypto.randomBytes(32).toString("base64url");
+}
 
 // GET /api/rfq - List RFQs
 router.get(
@@ -104,7 +120,7 @@ router.get(
   authenticate,
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const rfq = await prisma.requestForQuotation.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
         include: {
@@ -121,6 +137,20 @@ router.get(
               vendor: { select: { id: true, name: true, contactPerson: true, email: true } },
               items: true,
             },
+          },
+          invitations: {
+            select: {
+              id: true,
+              vendorId: true,
+              email: true,
+              status: true,
+              expiresAt: true,
+              sentAt: true,
+              viewedAt: true,
+              submittedAt: true,
+              vendor: { select: { id: true, name: true, contactPerson: true, email: true } },
+            },
+            orderBy: { createdAt: "asc" },
           },
         },
       });
@@ -190,7 +220,7 @@ router.put(
   validate(updateRfqSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const existing = await prisma.requestForQuotation.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });
@@ -243,31 +273,143 @@ router.put(
   }
 );
 
-// PUT /api/rfq/:id/send - Mark RFQ as sent
+// PUT /api/rfq/:id/send - Send the RFQ to selected registered vendors
 router.put(
   "/:id/send",
   authenticate,
   requirePermission("procurement.rfq.manage"),
-  async (req: Request, res: Response) => {
+  validate(sendRfqSchema),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const id = parseInt(req.params.id);
-      const existing = await prisma.requestForQuotation.findFirst({
+      const id = parseInt(req.params.id as string, 10);
+      const rfq = await prisma.requestForQuotation.findFirst({
         where: { id, isActive: true, deletedAt: null },
+        include: { items: { where: { isActive: true } } },
       });
-      if (!existing) return res.status(404).json({ error: "RFQ not found" });
+      if (!rfq) throw new NotFoundError("RFQ not found");
+      if (!["draft", "sent", "receiving"].includes(rfq.status)) {
+        throw new AppError(409, `Cannot send an RFQ with status "${rfq.status}"`);
+      }
 
-      if (existing.status !== "draft") {
-        return res.status(400).json({ error: `Cannot send RFQ with status "${existing.status}"` });
+      const vendorIds = [...new Set<number>(req.body.vendorIds)];
+      const vendors = await prisma.vendor.findMany({
+        where: { id: { in: vendorIds }, isActive: true, deletedAt: null },
+        select: { id: true, name: true, email: true, contactPerson: true },
+      });
+      const vendorsById = new Map(vendors.map((vendor) => [vendor.id, vendor]));
+      const skipped: { vendorId: number; reason: string }[] = [];
+      for (const vendorId of vendorIds) {
+        if (!vendorsById.has(vendorId)) {
+          skipped.push({ vendorId, reason: "Vendor not found or inactive" });
+        }
+      }
+
+      // The link stays valid until the RFQ closes, or 14 days if no closing
+      // date was set. Re-sending rotates the token (old links stop working).
+      const expiresAt =
+        rfq.closingDate && new Date(rfq.closingDate) > new Date()
+          ? new Date(rfq.closingDate)
+          : new Date(Date.now() + INVITATION_TTL_MS);
+      // The link must open the SPA, not the API. Set FRONTEND_URL to the public
+      // site (production) or the Vite origin (development). Deliberately not
+      // derived from the request Host/Origin: the link goes out in an email
+      // under the company's name, so it must come from trusted config, not a
+      // client-supplied header.
+      const base =
+        process.env.FRONTEND_URL ||
+        process.env.APP_URL ||
+        "http://localhost:5173";
+
+      const invitations: {
+        invitationId: number;
+        vendorId: number;
+        vendorName: string;
+        email: string;
+        link: string;
+        delivered: boolean;
+      }[] = [];
+
+      for (const vendor of vendors) {
+        if (!vendor.email) {
+          skipped.push({ vendorId: vendor.id, reason: "Vendor has no email address" });
+          continue;
+        }
+
+        const token = generateToken();
+        const tokenHash = hashToken(token);
+        const existing = await prisma.rfqInvitation.findUnique({
+          where: { rfqId_vendorId: { rfqId: rfq.id, vendorId: vendor.id } },
+          select: { id: true, status: true },
+        });
+        // A vendor who already submitted keeps that status when re-invited.
+        const status = existing?.status === "submitted" ? "submitted" : "sent";
+
+        const invitation = existing
+          ? await prisma.rfqInvitation.update({
+              where: { id: existing.id },
+              data: { tokenHash, email: vendor.email, status, expiresAt, sentAt: new Date() },
+            })
+          : await prisma.rfqInvitation.create({
+              data: {
+                rfqId: rfq.id,
+                vendorId: vendor.id,
+                tokenHash,
+                email: vendor.email,
+                status,
+                expiresAt,
+                sentAt: new Date(),
+              },
+            });
+
+        const link = `${base}/portal/rfq/${token}`;
+        const mail = rfqInvitationEmail({
+          vendorName: vendor.contactPerson || vendor.name,
+          rfqNumber: rfq.rfqNumber,
+          title: rfq.title,
+          closingDate: rfq.closingDate,
+          link,
+        });
+        const delivered = await sendEmail({
+          to: vendor.email,
+          subject: mail.subject,
+          html: mail.html,
+          text: mail.text,
+        });
+
+        invitations.push({
+          invitationId: invitation.id,
+          vendorId: vendor.id,
+          vendorName: vendor.name,
+          email: vendor.email,
+          link,
+          delivered,
+        });
       }
 
       const updated = await prisma.requestForQuotation.update({
-        where: { id },
-        data: { status: "sent", issueDate: new Date() },
+        where: { id: rfq.id },
+        data: {
+          status: rfq.status === "draft" ? "sent" : rfq.status,
+          issueDate: rfq.issueDate ?? new Date(),
+        },
       });
 
-      res.json({ success: true, data: updated });
+      await logActivity({
+        description: `RFQ ${rfq.rfqNumber} sent to ${invitations.length} vendor(s)`,
+        subjectType: "RequestForQuotation",
+        subjectId: rfq.id,
+        event: "updated",
+        causerId: req.user!.id,
+        properties: { vendorIds },
+      });
+
+      res.json({
+        success: true,
+        data: { rfq: updated, invitations, skipped },
+        message: `RFQ sent to ${invitations.length} vendor(s)`,
+      });
     } catch (error) {
-      res.status(500).json({ error: "Internal server error" });
+      next(error);
     }
   }
 );
@@ -280,7 +422,7 @@ router.post(
   validate(submitQuotationSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const rfq = await prisma.requestForQuotation.findFirst({
         where: { id: parseInt(id, 10), isActive: true, deletedAt: null },
       });
@@ -325,9 +467,10 @@ router.put(
   "/:rfqId/quotations/:quoteId/award",
   authenticate,
   requirePermission("procurement.rfq.manage"),
-  async (req: Request, res: Response) => {
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const { rfqId, quoteId } = req.params;
+      const rfqId = String(req.params.rfqId);
+      const quoteId = String(req.params.quoteId);
 
       const quotation = await prisma.quotation.findFirst({
         where: { id: parseInt(quoteId, 10), rfqId: parseInt(rfqId, 10), isActive: true, deletedAt: null },
@@ -368,7 +511,7 @@ router.delete(
   requirePermission("procurement.rfq.manage"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const existing = await prisma.requestForQuotation.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });

@@ -42,13 +42,15 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md p-6">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-hidden border p-0 dark:border-gray-700">
+        <DialogHeader className="shrink-0 px-6 pb-2 pr-12 pt-6">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        {children}
-        <DialogFooter className="pt-2">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+          {children}
+        </div>
+        <DialogFooter className="shrink-0 px-6 pb-6 pt-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {cancelLabel}
           </Button>

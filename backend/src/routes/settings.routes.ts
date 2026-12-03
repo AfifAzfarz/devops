@@ -284,11 +284,24 @@ router.post(
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
       const group = req.params.group as string;
+      const value = String(req.body.value).trim();
+      const label = String(req.body.label).trim();
+
+      // The unique index would turn this into a Prisma P2002 → 500; check
+      // first so the admin gets a sentence they can act on.
+      const clash = await prisma.referenceData.findFirst({
+        where: { group, value },
+        select: { label: true },
+      });
+      if (clash) {
+        throw new AppError(409, `"${value}" already exists in this group — use "${clash.label}" instead`);
+      }
+
       const item = await prisma.referenceData.create({
         data: {
           group,
-          value: req.body.value,
-          label: req.body.label,
+          value,
+          label,
           sortOrder: req.body.sortOrder || 0,
           metadata: req.body.metadata || null,
         },
@@ -309,8 +322,13 @@ router.post(
 // renaming the department row leaves the two describing the same place with
 // different words — the Units panel and org chart would keep showing the old
 // name. The label is therefore pushed onto the department row in the same
-// transaction. The value (the join key) is not editable here, so the link
-// cannot be broken by a rename.
+// transaction. The value (the join key) is not editable for `division`.
+//
+// `budget_category` is the one group whose *value* is editable: finance wants
+// stable spend codes (label "Hardware", value "14001"). Changing it cascades to
+// existing budget headers, line items and expenditures in the same transaction.
+// All other groups keep their value immutable because their values are join
+// keys or mirrored by hardcoded validators.
 router.put(
   "/reference-data/:group/:id",
   authenticate,
@@ -322,10 +340,35 @@ router.put(
       if (!existing) {
         return res.status(404).json({ success: false, message: "Reference data not found" });
       }
+      if (existing.group !== req.params.group) {
+        throw new AppError(400, "Reference data does not belong to this group");
+      }
 
-      const newLabel = req.body.label as string | undefined;
+      const newLabel = typeof req.body.label === "string" ? req.body.label : undefined;
       const labelChanged =
         existing.group === "division" && newLabel !== undefined && newLabel.trim() !== "" && newLabel !== existing.label;
+
+      const rawValue = typeof req.body.value === "string" ? req.body.value.trim() : undefined;
+      const valueChanged = rawValue !== undefined && rawValue !== "" && rawValue !== existing.value;
+
+      if (valueChanged && existing.group !== "budget_category") {
+        throw new AppError(
+          409,
+          'The stored value cannot be changed for this group — other records use it as a key. Edit the label instead.'
+        );
+      }
+      if (valueChanged) {
+        if (rawValue!.length > 100) {
+          throw new AppError(400, "Value must be 100 characters or fewer");
+        }
+        const clash = await prisma.referenceData.findFirst({
+          where: { group: existing.group, value: rawValue, id: { not: id } },
+          select: { label: true },
+        });
+        if (clash) {
+          throw new AppError(409, `"${rawValue}" already belongs to "${clash.label}" in this group`);
+        }
+      }
 
       // Renaming a division renames its department row, whatever the row
       // currently says (the row may have drifted from every previous label) —
@@ -337,25 +380,41 @@ router.put(
           })
         : null;
 
-      const [, item] = await prisma.$transaction([
-        ...(labelChanged && !renameClash
-          ? [
-              prisma.department.updateMany({
-                where: { code: existing.value },
-                data: { name: newLabel!.trim() },
-              }),
-            ]
-          : []),
-        prisma.referenceData.update({
+      const item = await prisma.$transaction(async (tx) => {
+        if (labelChanged && !renameClash) {
+          await tx.department.updateMany({
+            where: { code: existing.value },
+            data: { name: newLabel!.trim() },
+          });
+        }
+
+        if (valueChanged) {
+          const next = rawValue!;
+          await tx.budgetItem.updateMany({
+            where: { category: existing.value },
+            data: { category: next },
+          });
+          await tx.budgetLineItem.updateMany({
+            where: { category: existing.value },
+            data: { category: next },
+          });
+          await tx.budgetExpenditure.updateMany({
+            where: { category: existing.value },
+            data: { category: next },
+          });
+        }
+
+        return tx.referenceData.update({
           where: { id },
           data: {
-            ...(req.body.label !== undefined && { label: req.body.label }),
+            ...(req.body.label !== undefined && { label: String(req.body.label).trim() }),
+            ...(valueChanged && { value: rawValue }),
             ...(req.body.sortOrder !== undefined && { sortOrder: req.body.sortOrder }),
             ...(req.body.metadata !== undefined && { metadata: req.body.metadata }),
             ...(req.body.isActive !== undefined && { isActive: req.body.isActive }),
           },
-        }),
-      ]);
+        });
+      });
 
       res.status(200).json({ success: true, data: item, message: "Reference data updated" });
     } catch (error) {

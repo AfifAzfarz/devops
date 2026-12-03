@@ -84,14 +84,6 @@ export function RfqListPage() {
     onError: () => toast.error('Failed to create RFQ'),
   });
 
-  const sendMutation = useMutation({
-    mutationFn: (id: number) => apiClient.put(`/rfq/${id}/send`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['rfqs'] });
-      toast.success('RFQ sent successfully');
-    },
-  });
-
   const cancelMutation = useMutation({
     mutationFn: (id: number) => apiClient.delete(`/rfq/${id}`),
     onSuccess: () => {
@@ -171,11 +163,16 @@ export function RfqListPage() {
       header: 'Actions',
       render: (rfq) => (
         <div className="flex gap-1">
-          <Button variant="ghost" size="sm" onClick={() => navigate(`/rfq/${rfq.id}`)}>
+          <Button variant="ghost" size="sm" onClick={() => navigate(`/procurement/rfq/${rfq.id}`)}>
             <Eye className="h-4 w-4" />
           </Button>
           {rfq.status === 'draft' && (
-            <Button variant="ghost" size="sm" onClick={() => sendMutation.mutate(rfq.id)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Open to choose vendors and send"
+              onClick={() => navigate(`/procurement/rfq/${rfq.id}`)}
+            >
               <Send className="h-4 w-4" />
             </Button>
           )}

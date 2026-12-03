@@ -38,7 +38,7 @@ const TABLES = [
   "timesheetApprovalRule", "timesheetRuleAppliesTo", "timesheetRuleApprover",
   // ── Projects & delivery ──
   "project", "environment", "teamAssignment",
-  "internalProject", "budgetItem", "budgetExpenditure",
+  "internalProject", "budgetItem", "budgetExpenditure", "budgetLineItem", "budgetRevision",
   "scopeItem", "scopeBaseline",
   "costCategory", "costItem", "resourceAssignment", "costingSheet", "costingApproval",
   "credential", "document",

@@ -1552,11 +1552,17 @@ function RefDataDialog({
   const [value, setValue] = useState(item?.value || '');
   const [sortOrder, setSortOrder] = useState(item?.sortOrder ?? nextSortOrder);
 
+  // Only budget categories expose an editable stored code: finance uses codes
+  // like "14001", and changing one cascades to existing budgets server-side.
+  // Every other group's value is a join key or mirrored by a validator.
+  const valueEditable = !item || group === 'budget_category';
+
   const mutation = useMutation({
     mutationFn: async () => {
       if (item) {
         return apiClient.put(`/settings/reference-data/${group}/${item.id}`, {
           label,
+          ...(group === 'budget_category' ? { value } : {}),
           sortOrder: Number(sortOrder),
         });
       }
@@ -1568,6 +1574,11 @@ function RefDataDialog({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['reference-data'] });
+      queryClient.invalidateQueries({ queryKey: ['budget'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-fiscal-years'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['budget-options'] });
       toast.success(item ? 'Reference data updated' : 'Reference data added');
       onClose();
     },
@@ -1579,7 +1590,7 @@ function RefDataDialog({
       toast.error('Label is required');
       return;
     }
-    if (!item && !value.trim()) {
+    if (!value.trim()) {
       toast.error('Value is required');
       return;
     }
@@ -1600,10 +1611,26 @@ function RefDataDialog({
         <Label className='dark:text-gray-400 text-gray-500'>Label *</Label>
         <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Display label" />
       </div>
-      {!item && (
+      {valueEditable ? (
         <div className="space-y-2">
           <Label className='dark:text-gray-400 text-gray-500'>Value *</Label>
           <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Stored value" />
+          {group === 'budget_category' && (
+            <p className="text-[11px] text-muted-foreground">
+              Stored code — changing it moves existing budget headers, line items and
+              expenditures to the new value.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Label className='dark:text-gray-400 text-gray-500'>Value</Label>
+          <div className="flex h-9 items-center rounded-md border border-border/60 bg-muted/30 px-3 font-mono text-sm">
+            {item?.value}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Locked: other records use this value as a key. Edit the label instead.
+          </p>
         </div>
       )}
       <div className="space-y-2">

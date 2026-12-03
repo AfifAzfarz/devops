@@ -338,9 +338,84 @@ export function portalOtpEmail(otp: string): { subject: string; html: string } {
   };
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    switch (character) {
+      case "&":
+        return "&amp;";
+      case "<":
+        return "&lt;";
+      case ">":
+        return "&gt;";
+      case '"':
+        return "&quot;";
+      case "'":
+        return "&#39;";
+      default:
+        return character;
+    }
+  });
+}
+
+/**
+ * Secure quotation invitation. The link carries a one-vendor token; the raw
+ * token is never stored server-side (only its SHA-256 hash is).
+ */
+export function rfqInvitationEmail(params: {
+  vendorName: string;
+  rfqNumber: string;
+  title: string;
+  closingDate: Date | string | null;
+  link: string;
+}): { subject: string; html: string; text: string } {
+  const vendor = escapeHtml(params.vendorName);
+  const rfqNumber = escapeHtml(params.rfqNumber);
+  const title = escapeHtml(params.title);
+  const closing = params.closingDate
+    ? new Date(params.closingDate).toLocaleString("en-MY")
+    : "Not specified";
+
+  return {
+    subject: `${params.rfqNumber} — Request for Quotation: ${params.title}`,
+    text: [
+      `Dear ${params.vendorName},`,
+      "",
+      `You are invited to quote for ${params.rfqNumber} — ${params.title}.`,
+      `Closing date: ${closing}`,
+      "",
+      `Submit your quotation here: ${params.link}`,
+      "",
+      "This link is unique to your company. Do not forward it.",
+    ].join("\n"),
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"></head>
+      <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div style="background: #1e40af; color: white; padding: 20px; border-radius: 8px 8px 0 0;">
+          <h1 style="margin: 0; font-size: 24px;">Request for Quotation</h1>
+        </div>
+        <div style="background: #f8fafc; padding: 20px; border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 8px 8px;">
+          <p>Dear <strong>${vendor}</strong>,</p>
+          <p>You are invited to submit a quotation for:</p>
+          <div style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px; margin: 16px 0;">
+            <p style="margin: 0 0 4px;"><strong>${rfqNumber}</strong></p>
+            <p style="margin: 0; color: #475569;">${title}</p>
+            <p style="margin: 8px 0 0; color: #64748b; font-size: 14px;">Closing: ${escapeHtml(closing)}</p>
+          </div>
+          <div style="text-align: center; margin: 30px 0;">
+            <a href="${params.link}" style="background: #1e40af; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Open Quotation Form</a>
+          </div>
+          <p style="color: #64748b; font-size: 12px;">This link is unique to your company and expires when the RFQ closes. Please do not forward it.</p>
+        </div>
+      </body>
+      </html>
+    `,
+  };
+}
+
 /** Confirmation sent to an external reporter right after their ticket lands. */
-export function portalTicketAckEmail(
-  contactName: string,
+export function portalTicketAckEmail(  contactName: string,
   ticketNumber: string,
   title: string,
   portalBaseUrl: string

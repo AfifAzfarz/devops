@@ -97,7 +97,7 @@ export function Combobox({
             // `bg-transparent` overrides the `outline` variant's
             // `bg-background`: a form control must take the card's fill, like
             // Input/SelectTrigger, not the page's.
-            'w-full justify-between font-normal text-left h-9 px-3 bg-transparent',
+            'w-full justify-between font-normal text-left h-9 px-3 bg-transparent dark:border-gray-700',
             !selectedOption && 'text-muted-foreground',
             className
           )}

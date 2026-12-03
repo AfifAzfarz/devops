@@ -142,7 +142,7 @@ export function RichListBox({
             // `bg-transparent` overrides the `outline` variant's `bg-background`
             // so this sits on a card exactly like Input/SelectTrigger do —
             // same border colour, same fill, same height.
-            'w-full justify-between font-normal text-left px-3 bg-transparent',
+            'w-full justify-between font-normal text-left px-3 bg-transparent dark:border-gray-700',
             multiple ? 'min-h-9 h-auto py-1.5' : 'h-9',
             !selectedItem && !multiple && 'text-muted-foreground',
             className

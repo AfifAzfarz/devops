@@ -67,13 +67,13 @@ export function ColorPicker({
         className
       )}
     >
-      <div className="overflow-hidden rounded-lg border border-border shadow-sm [&_.react-colorful]:w-full [&_.react-colorful]:h-[160px]">
+      <div className="overflow-hidden rounded-lg border dark:border-gray-700 border-border shadow-sm [&_.react-colorful]:w-full [&_.react-colorful]:h-[160px]">
         <PickerComponent color={value} onChange={onChange} />
       </div>
 
       <div className="flex items-center gap-2">
         <div
-          className="h-8 w-8 shrink-0 rounded-md border border-border shadow-inner"
+          className="h-8 w-8 shrink-0 rounded-md border dark:border-gray-700 border-border shadow-inner"
           style={{ backgroundColor: value }}
           aria-hidden="true"
         />

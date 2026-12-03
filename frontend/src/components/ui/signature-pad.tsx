@@ -187,7 +187,7 @@ export const SignaturePad = React.forwardRef<SignaturePadHandle, SignaturePadPro
           className
         )}
       >
-        <div className="relative overflow-hidden rounded-lg border border-border/80 bg-white p-1 shadow-sm">
+        <div className="relative overflow-hidden rounded-lg border dark:border-gray-700 border-border/80 bg-white p-1 shadow-sm">
           <canvas
             ref={canvasRef}
             className="block w-full touch-none cursor-crosshair bg-white rounded-md"

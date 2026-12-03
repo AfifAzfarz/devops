@@ -59,3 +59,24 @@ export const portalCommentLimiter = makeLimiter({
   max: 30,
   message: "Too many replies. Try again later.",
 });
+
+/** Vendor quotation portal reads (loaded page / existing quote). */
+export const vendorQuoteReadLimiter = makeLimiter({
+  windowMs: HOUR,
+  max: 120,
+  message: "Too many requests. Try again later.",
+});
+
+/** Vendor quotation submissions/revisions. */
+export const vendorQuoteSubmitLimiter = makeLimiter({
+  windowMs: HOUR,
+  max: 20,
+  message: "Too many quotation submissions. Try again later.",
+});
+
+/** Vendor quotation file uploads. */
+export const vendorQuoteUploadLimiter = makeLimiter({
+  windowMs: HOUR,
+  max: 30,
+  message: "Too many uploads. Try again later.",
+});

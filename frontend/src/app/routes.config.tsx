@@ -536,6 +536,12 @@ export const LEGACY_REDIRECTS: { from: string; to: string }[] = [
   { from: 'settings/procurement', to: '/admin/settings?tab=approval-policies' },
   { from: 'admin/settings/timesheet', to: '/admin/settings?tab=reference-data' },
   { from: 'admin/settings/procurement', to: '/admin/settings?tab=approval-policies' },
+  // The standalone Timesheet Approvals page was folded into the consolidated
+  // Approvals inbox (module tabs, including Budget). Old links/bookmarks must
+  // land there rather than on a page that only knows about time entries.
+  { from: 'my-work/approvals', to: '/approvals' },
+  { from: 'my-work/timesheet/approvals', to: '/approvals' },
+  { from: 'timesheet/approvals', to: '/approvals' },
 ];
 
 /** Auth screens live outside the app shell. */

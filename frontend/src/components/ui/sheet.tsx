@@ -95,7 +95,7 @@ SheetContent.displayName = DialogPrimitive.Content.displayName;
 
 const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
-    className={cn('flex flex-col gap-1 border-b border-border/60 px-6 py-5 pr-12', className)}
+    className={cn('flex shrink-0 flex-col gap-1 px-6 py-5 pr-12', className)}
     {...props}
   />
 );
@@ -104,7 +104,7 @@ SheetHeader.displayName = 'SheetHeader';
 const SheetFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      'mt-auto flex flex-col-reverse gap-2 border-t border-border/60 px-6 py-4 sm:flex-row sm:justify-end',
+      'mt-auto flex shrink-0 flex-col-reverse gap-2 px-6 py-4 sm:flex-row sm:justify-end',
       className
     )}
     {...props}
@@ -114,7 +114,7 @@ SheetFooter.displayName = 'SheetFooter';
 
 /** Scrollable middle section — keeps the header and footer fixed. */
 const SheetBody = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('flex-1 overflow-y-auto px-6 py-4', className)} {...props} />
+  <div className={cn('min-h-0 flex-1 overflow-y-auto px-6 py-4', className)} {...props} />
 );
 SheetBody.displayName = 'SheetBody';
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/api/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -21,7 +21,7 @@ import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { InfoRow, DetailList } from '@/components/info-row';
 import { DataTable, type DataTableColumn } from '@/components/DataTable';
-import { ArrowLeft, Plus, Send, Award, Trash2 } from 'lucide-react';
+import { ArrowLeft, Plus, Send, Award, Trash2, Copy } from 'lucide-react';
 import toast from '@/lib/toast';
 
 interface RfqItem {
@@ -34,6 +34,7 @@ interface RfqItem {
 
 interface QuotationItem {
   id: number;
+  rfqItemId?: number | null;
   description: string;
   qty: number;
   unitPrice: number;
@@ -52,8 +53,36 @@ interface Quotation {
   remarks?: string;
   status: string;
   isAwarded: boolean;
+  metadata?: any;
   vendor: { id: number; name: string; contactPerson?: string; email?: string };
   items: QuotationItem[];
+}
+
+interface RfqInvitation {
+  id: number;
+  vendorId: number;
+  email: string;
+  status: string;
+  expiresAt: string;
+  sentAt?: string | null;
+  viewedAt?: string | null;
+  submittedAt?: string | null;
+  vendor: { id: number; name: string; contactPerson?: string | null; email?: string | null };
+}
+
+interface Rfq {
+  id: number;
+  rfqNumber: string;
+  title: string;
+  description?: string;
+  type: string;
+  status: string;
+  closingDate?: string;
+  issueDate?: string;
+  requisition?: { id: number; division?: string; totalEstimatedCost?: number; referenceNumber?: string | null };
+  items: RfqItem[];
+  quotations: Quotation[];
+  invitations?: RfqInvitation[];
 }
 
 export function RfqDetailPage() {
@@ -61,6 +90,7 @@ export function RfqDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can } = useAuth();
+  const canManage = can('procurement.rfq.manage');
 
   // UoM comes from the master data, the same list the RFQ itself was created
   // with — a free-text box here produced "Pcs", "pcs" and "Piece" for the same
@@ -73,10 +103,37 @@ export function RfqDetailPage() {
   const [quoteItems, setQuoteItems] = useState<{ description: string; qty: number; unitPrice: number; uom: string }[]>([
     { description: '', qty: 1, unitPrice: 0, uom: '' },
   ]);
+  const [sendOpen, setSendOpen] = useState(false);
+  const [selectedVendors, setSelectedVendors] = useState<number[]>([]);
+  const [sentLinks, setSentLinks] = useState<
+    { vendorName: string; email: string; link: string; delivered: boolean }[] | null
+  >(null);
 
-  const { data: rfq, isLoading } = useQuery({
+  const { data: rfq, isLoading } = useQuery<Rfq>({
     queryKey: ['rfq', id],
     queryFn: () => apiClient.get(`/rfq/${id}`).then((r) => r.data.data),
+  });
+
+  const { data: vendors = [] } = useQuery({
+    queryKey: ['vendors', 'rfq-send'],
+    queryFn: async () => {
+      const res = await apiClient.get('/vendors', { params: { limit: 500 } });
+      return (res.data.data ?? []) as { id: number; name: string; email?: string | null }[];
+    },
+    enabled: can('procurement.rfq.manage'),
+  });
+
+  const sendMutation = useMutation({
+    mutationFn: () => apiClient.put(`/rfq/${id}/send`, { vendorIds: selectedVendors }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['rfq', id] });
+      setSentLinks(res.data?.data?.invitations ?? []);
+      setSendOpen(false);
+      setSelectedVendors([]);
+      toast.success(res.data?.message || 'RFQ sent');
+    },
+    onError: (err: any) =>
+      toast.error(err.response?.data?.error || 'Could not send the RFQ'),
   });
 
   const quoteMutation = useMutation({
@@ -156,17 +213,20 @@ export function RfqDetailPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          {rfq.status === 'draft' && can('procurement.rfq.manage') && (
-            <Button onClick={() => apiClient.put(`/rfq/${id}/send`).then(() => {
-              queryClient.invalidateQueries({ queryKey: ['rfq', id] });
-              toast.success('RFQ sent');
-            })}>
-              <Send className="mr-2 h-4 w-4" /> Send RFQ
+          {canManage && ['draft', 'sent', 'receiving'].includes(rfq.status) && (
+            <Button
+              onClick={() => {
+                setSelectedVendors(rfq.invitations?.map((invitation) => invitation.vendorId) ?? []);
+                setSendOpen(true);
+              }}
+            >
+              <Send className="mr-2 h-4 w-4" />
+              {rfq.status === 'draft' ? 'Send RFQ' : 'Manage / resend'}
             </Button>
           )}
           {rfq.status !== 'draft' && (
             <>
-              {can('procurement.rfq.manage') && (
+              {canManage && (
                 <Button onClick={() => setIsQuoteOpen(true)}>
                   <Plus className="mr-2 h-4 w-4" /> Add Quotation
                 </Button>
@@ -252,6 +312,19 @@ export function RfqDetailPage() {
               label="Closing Date"
               value={rfq.closingDate ? new Date(rfq.closingDate).toLocaleDateString() : '-'}
             />
+            {rfq.requisition && (
+              <InfoRow
+                label="Source requisition"
+                value={
+                  <Link
+                    to="/procurement/requisitions"
+                    className="text-primary hover:underline"
+                  >
+                    {rfq.requisition.referenceNumber ?? `#${rfq.requisition.id}`}
+                  </Link>
+                }
+              />
+            )}
           </DetailList>
         </CardContent>
       </Card>
@@ -267,6 +340,44 @@ export function RfqDetailPage() {
         <CardHeader><CardTitle>RFQ Items</CardTitle></CardHeader>
         <CardContent>
           <DataTable columns={itemColumns} data={rfq.items} rowKey={(item) => item.id} emptyTitle="No items" />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Vendors invited ({rfq.invitations?.length ?? 0})</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {!rfq.invitations || rfq.invitations.length === 0 ? (
+            <p className="py-4 text-center text-muted-foreground">
+              No vendors invited yet. Use “Send RFQ” to choose registered vendors.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {rfq.invitations.map((invitation) => (
+                <div
+                  key={invitation.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm dark:border-gray-800"
+                >
+                  <div>
+                    <p className="font-medium">{invitation.vendor.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {invitation.email} · link expires{' '}
+                      {new Date(invitation.expiresAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline">{invitation.status}</Badge>
+                    {invitation.submittedAt && (
+                      <span className="text-xs text-muted-foreground">
+                        submitted {new Date(invitation.submittedAt).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -316,6 +427,97 @@ export function RfqDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      <FormDialog
+        open={sendOpen}
+        onOpenChange={setSendOpen}
+        title="Send RFQ to vendors"
+        description="Choose the registered vendors who should quote. Each gets a unique secure link."
+        maxWidth="lg"
+        onSubmit={() => sendMutation.mutate()}
+        submitLabel="Send to selected vendors"
+        isSubmitting={sendMutation.isPending}
+        submitDisabled={selectedVendors.length === 0}
+      >
+        <div className="max-h-80 space-y-2 overflow-y-auto">
+          {vendors.map((vendor) => (
+            <label
+              key={vendor.id}
+              className={`flex items-start gap-3 rounded-md border px-3 py-2 text-sm ${
+                vendor.email ? '' : 'opacity-60'
+              }`}
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-primary"
+                checked={selectedVendors.includes(vendor.id)}
+                onChange={(event) =>
+                  setSelectedVendors((prev) =>
+                    event.target.checked
+                      ? [...prev, vendor.id]
+                      : prev.filter((vendorId) => vendorId !== vendor.id)
+                  )
+                }
+              />
+              <span>
+                <span className="font-medium">{vendor.name}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {vendor.email || 'No email — the link cannot be emailed'}
+                </span>
+              </span>
+            </label>
+          ))}
+          {vendors.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No registered vendors found. Add them under Vendors first.
+            </p>
+          )}
+        </div>
+      </FormDialog>
+
+      <FormDialog
+        open={sentLinks !== null}
+        onOpenChange={(open) => {
+          if (!open) setSentLinks(null);
+        }}
+        title="Vendor quotation links"
+        description="Each vendor was emailed a unique link. Copy a link manually if email is not configured."
+        maxWidth="lg"
+        onSubmit={() => setSentLinks(null)}
+        submitLabel="Done"
+      >
+        <div className="max-h-80 space-y-2 overflow-y-auto">
+          {sentLinks?.map((link) => (
+            <div
+              key={link.email}
+              className="rounded-md border px-3 py-2 text-sm dark:border-gray-800"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-medium">{link.vendorName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {link.email}
+                    {link.delivered ? '' : ' · email not delivered'}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard.writeText(link.link);
+                    toast.success('Link copied');
+                  }}
+                >
+                  <Copy className="mr-1.5 h-3.5 w-3.5" />
+                  Copy
+                </Button>
+              </div>
+              <p className="mt-1 break-all text-[11px] text-muted-foreground">{link.link}</p>
+            </div>
+          ))}
+        </div>
+      </FormDialog>
     </div>
   );
 }

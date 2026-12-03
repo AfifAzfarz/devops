@@ -1,5 +1,6 @@
 import prisma from "../config/database.js";
 import { openRequest, settleSubject } from "./approvalRequest.service.js";
+import { routeApprovedRequisition } from "./procurementRouting.service.js";
 
 /**
  * Procurement's step engine.
@@ -284,6 +285,10 @@ export async function processApprovalStep(
         },
       });
     }
+
+    // The sourcing document (draft RFQ or quote-backed Direct Purchase) is
+    // created once the request is fully approved.
+    await routeApprovedRequisition(requisitionId);
 
     await settleSubject({
       subjectType: "RequisitionForm",

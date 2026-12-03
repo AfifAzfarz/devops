@@ -38,7 +38,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import apiClient from '@/api/client';
 import { useReferenceData, toSelectOptions } from '@/hooks/useReferenceData';
 import { RequisitionForm } from '@/types';
-import { formatDate } from '@/lib/utils';
+import { formatDate, requisitionRef } from '@/lib/utils';
 import toast from '@/lib/toast';
 
 function formatCurrency(amount: number): string {
@@ -136,7 +136,7 @@ export function RequisitionManagePage() {
     {
       key: 'ref',
       header: 'Ref #',
-      accessor: (form) => <span className="font-mono text-sm">RF-{String(form.id).padStart(4, '0')}</span>,
+      accessor: (form) => <span className="font-mono text-sm">{requisitionRef(form)}</span>,
       sortValue: (form) => form.id,
       sortable: true,
     },
@@ -324,7 +324,7 @@ function RequisitionManageViewDialog({
       onOpenChange={onClose}
       title={
         <span className="flex items-center gap-2">
-          Requisition RF-{String(item.id).padStart(4, '0')}
+          Requisition {requisitionRef(item)}
           {getStatusBadge(item.status)}
         </span>
       }
@@ -482,7 +482,7 @@ function ApprovalDialog({
       onOpenChange={onClose}
       title={
         <span className="flex items-center gap-2">
-          {isApprove ? 'Approve' : 'Reject'} RF-{String(item.id).padStart(4, '0')}
+          {isApprove ? 'Approve' : 'Reject'} {requisitionRef(item)}
           {getStatusBadge(item.status)}
         </span>
       }

@@ -3,8 +3,37 @@ import bcrypt from "bcryptjs";
 import { PERMISSION_CATALOG, ROLE_PRESETS, resolvePresetPermissions } from "../src/rbac/catalog.js";
 import { MODEL_USER } from "../src/rbac/effective.js";
 import { snapshotExists, clearAll, restoreSnapshot } from "./restore-snapshot.js";
+import { renumberRequisitions } from "../src/lib/requisitionNumbering.js";
 
 const prisma = new PrismaClient();
+
+/**
+ * Budget lifecycle statuses. Kept outside `main` because the default seeder
+ * restores the snapshot and returns early — the snapshot predates these rows,
+ * so they are upserted after the restore rather than only in the generated
+ * reference-data block.
+ */
+const BUDGET_STATUS_REFERENCE = [
+  { value: "draft", label: "Draft", sortOrder: 1 },
+  { value: "submitted", label: "Submitted", sortOrder: 2 },
+  { value: "amendment_requested", label: "Amendment Requested", sortOrder: 3 },
+  { value: "approved", label: "Approved", sortOrder: 4 },
+  { value: "rejected", label: "Rejected", sortOrder: 5 },
+  { value: "active", label: "Active", sortOrder: 6 },
+  { value: "closed", label: "Closed", sortOrder: 7 },
+  // Legacy pre-lifecycle status; kept so old rows still resolve a label.
+  { value: "request", label: "Request", sortOrder: 8 },
+];
+
+async function ensureBudgetStatuses() {
+  for (const item of BUDGET_STATUS_REFERENCE) {
+    await prisma.referenceData.upsert({
+      where: { group_value: { group: "status_budget", value: item.value } },
+      update: { label: item.label, sortOrder: item.sortOrder, isActive: true },
+      create: { group: "status_budget", ...item, isActive: true },
+    });
+  }
+}
 
 async function main() {
   // ── Snapshot mode (default) ─────────────────────────────────────────────
@@ -20,6 +49,13 @@ async function main() {
     console.log("Seeding from snapshot (prisma/snapshot/data.json)...");
     await clearAll();
     await restoreSnapshot();
+    // The snapshot predates the budget lifecycle statuses. Upsert them so a
+    // freshly restored database has the same dropdown as a generated one.
+    await ensureBudgetStatuses();
+    // The snapshot predates the requisition reference numbers; rebuild them
+    // from the `req` config so project and departmental requests share one
+    // running series.
+    await renumberRequisitions();
     console.log("Database seeded successfully!");
     return;
   }
@@ -76,6 +112,12 @@ async function main() {
   await prisma.quotation.deleteMany();
   await prisma.rfqItem.deleteMany();
   await prisma.requestForQuotation.deleteMany();
+  // Budgets before internal projects: `budget_items.internal_project_id` is
+  // Restrict, so a programme budget would block the internal-project wipe.
+  await prisma.budgetRevision.deleteMany();
+  await prisma.budgetLineItem.deleteMany();
+  await prisma.budgetExpenditure.deleteMany();
+  await prisma.budgetItem.deleteMany();
   await prisma.internalProject.deleteMany();
   await prisma.requisitionApproval.deleteMany();
   await prisma.approvalAssignment.deleteMany();
@@ -1183,12 +1225,7 @@ async function main() {
       { value: "high", label: "High", sortOrder: 3 },
       { value: "urgent", label: "Urgent", sortOrder: 4 },
     ],
-    status_budget: [
-      { value: "request", label: "Request", sortOrder: 1 },
-      { value: "approved", label: "Approved", sortOrder: 2 },
-      { value: "active", label: "Active", sortOrder: 3 },
-      { value: "closed", label: "Closed", sortOrder: 4 },
-    ],
+    status_budget: BUDGET_STATUS_REFERENCE,
     status_requisition: [
       { value: "draft", label: "Draft", sortOrder: 1 },
       { value: "submitted", label: "Submitted", sortOrder: 2 },
@@ -1573,6 +1610,10 @@ async function main() {
   }
 
   console.log(`Super admin: ${holder.email} (sole holder)`);
+  // A generated seed may include requisitions without a printed number; make
+  // them follow the `req` numbering config like any new request.
+  await renumberRequisitions();
+
   console.log("Database seeded successfully!");
 }
 

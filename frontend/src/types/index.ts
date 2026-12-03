@@ -582,14 +582,79 @@ export interface NotificationPreferences {
   types?: Record<string, { email?: boolean; inApp?: boolean; sound?: boolean }>;
 }
 
+export interface BudgetLineItem {
+  id: number;
+  budgetItemId: number;
+  description: string;
+  category: string;
+  qty: number;
+  unitPrice: number;
+  uom: string | null;
+  remark: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
+  /** Synthetic line shown for budgets created before line items existed. */
+  legacy?: boolean;
+}
+
+export interface BudgetLineInput {
+  id?: number;
+  description: string;
+  category: string;
+  qty: number;
+  unitPrice: number;
+  uom?: string | null;
+  remark?: string | null;
+  sortOrder?: number;
+}
+
+export type BudgetScope = 'division' | 'programme';
+
+export interface BudgetRequisitionItem {
+  id: number;
+  description: string;
+  category: string | null;
+  qty: number;
+  unitPrice: number;
+}
+
+export interface BudgetRequisition {
+  id: number;
+  referenceNumber: string | null;
+  purpose: string | null;
+  totalEstimatedCost: number;
+  status: string;
+  approvedByDate: string | null;
+  createdAt: string;
+  budgetLineItemId: number | null;
+  budgetLineItem?: { id: number; category: string; description: string } | null;
+  items: BudgetRequisitionItem[];
+  createdByUser?: { id: number; name: string } | null;
+}
+
 export interface BudgetItem {
   id: number;
   projectId: number | null;
+  internalProjectId: number | null;
+  internalProject?: { id: number; name: string; slug?: string } | null;
+  project?: { id: number; name: string } | null;
+  budgetType: string;
   division: string;
   category: string;
   description: string;
   details: string | null;
   requestor: string;
+  requestedById?: number | null;
+  requestedBy?: { id: number; name: string; email?: string } | null;
+  submittedBy?: { id: number; name: string } | null;
+  approvedBy?: { id: number; name: string } | null;
+  submittedAt?: string | null;
+  approvedAt?: string | null;
+  reviewComment?: string | null;
+  revision?: number;
   allocatedBudget: number;
   utilizedBudget: number;
   poNumber: string | null;
@@ -598,6 +663,10 @@ export interface BudgetItem {
   fiscalYear: string | null;
   isActive: boolean;
   metadata: any | null;
+  lines?: BudgetLineItem[];
+  revisions?: BudgetRevision[];
+  expenditures?: BudgetExpenditure[];
+  requisitions?: BudgetRequisition[];
   createdAt: string;
   updatedAt: string;
 }
@@ -607,6 +676,7 @@ export interface BudgetExpenditure {
   budgetItemId: number;
   amount: number;
   description: string;
+  category?: string | null;
   vendor: string | null;
   invoiceNumber: string | null;
   poNumber: string | null;
@@ -616,17 +686,102 @@ export interface BudgetExpenditure {
   updatedAt: string;
 }
 
-export type BudgetCategory = 'Hardware' | 'Software' | 'Maintenance' | 'Office Equipment' | 'Rentals' | 'Hosting' | 'Security' | 'Training' | 'Consulting' | 'Other';
+export interface BudgetRevisionChangeField {
+  field: string;
+  label?: string;
+  from: unknown;
+  to: unknown;
+}
 
-export type BudgetStatus = 'active' | 'pending' | 'approved' | 'completed' | 'cancelled';
+export interface BudgetRevisionChanges {
+  fields: BudgetRevisionChangeField[];
+  lines: {
+    added: BudgetRevisionLine[];
+    removed: BudgetRevisionLine[];
+    updated: {
+      id: number;
+      description: string;
+      fields: BudgetRevisionChangeField[];
+    }[];
+  };
+  total: { from: number; to: number; delta: number } | null;
+}
+
+export interface BudgetRevisionLine {
+  id: number;
+  description: string;
+  category: string;
+  qty: number;
+  unitPrice: number;
+  uom: string | null;
+  remark: string | null;
+  sortOrder: number;
+}
+
+export interface BudgetRevision {
+  id: number;
+  budgetItemId: number;
+  version: number;
+  event: string;
+  actorId: number | null;
+  comment: string | null;
+  snapshot: unknown;
+  changes: BudgetRevisionChanges | null;
+  createdAt: string;
+  actor?: { id: number; name: string } | null;
+}
+
+/** Category codes are master data; keep the type open rather than a union. */
+export type BudgetCategory = string;
+
+export type BudgetStatus =
+  | 'draft'
+  | 'submitted'
+  | 'amendment_requested'
+  | 'approved'
+  | 'rejected'
+  | 'active'
+  | 'closed'
+  | 'request';
 
 export interface BudgetSummary {
   totalAllocated: number;
   totalUtilized: number;
   totalBalance: number;
   utilizationPercent: number;
+  budgetCount: number;
   categories: BudgetCategorySummary[];
   divisions: BudgetDivisionSummary[];
+  statuses: BudgetStatusSummary[];
+  scopes: BudgetScopeSummary[];
+  pending: BudgetPendingSummary;
+}
+
+export interface BudgetStatusSummary {
+  status: string;
+  count: number;
+  allocated: number;
+  utilized: number;
+}
+
+export interface BudgetScopeSummary {
+  scope: 'division' | 'programme';
+  count: number;
+  allocated: number;
+  utilized: number;
+}
+
+export interface BudgetPendingAging {
+  bucket: string;
+  count: number;
+  allocated: number;
+}
+
+export interface BudgetPendingSummary {
+  count: number;
+  allocated: number;
+  oldestDays: number;
+  aging: BudgetPendingAging[];
 }
 
 export interface BudgetCategorySummary {
@@ -644,9 +799,59 @@ export interface BudgetDivisionSummary {
   balance: number;
 }
 
-export type BudgetForm = Omit<BudgetItem, 'id' | 'utilizedBudget' | 'isActive' | 'createdAt' | 'updatedAt'>;
+export interface FiscalYearBudget {
+  id: number;
+  description: string;
+  status: string;
+  division: string;
+  internalProjectId: number | null;
+  internalProject: { id: number; name: string } | null;
+  allocated: number;
+  utilized: number;
+  balance: number;
+  utilizationPercent: number;
+  approvedAt: string | null;
+  submittedAt: string | null;
+}
 
-export type ExpenditureForm = Omit<BudgetExpenditure, 'id' | 'budgetItemId' | 'isActive' | 'createdAt' | 'updatedAt'>;
+export interface FiscalYearSummary {
+  fiscalYear: string;
+  budgetCount: number;
+  totalAllocated: number;
+  totalUtilized: number;
+  totalBalance: number;
+  utilizationPercent: number;
+  budgets: FiscalYearBudget[];
+}
+
+export interface BudgetOption {
+  id: number;
+  description: string;
+  category: string;
+  division: string;
+  budgetType: string;
+  allocatedBudget: number;
+  utilizedBudget: number;
+  currency: string;
+  fiscalYear: string | null;
+  internalProject: { id: number; name: string } | null;
+}
+
+export interface BudgetForm {
+  scope: BudgetScope;
+  division?: string | null;
+  internalProjectId?: number | null;
+  fiscalYear: string;
+  currency: string;
+  description: string;
+  details?: string | null;
+  lines: BudgetLineInput[];
+}
+
+export type ExpenditureForm = Omit<
+  BudgetExpenditure,
+  'id' | 'budgetItemId' | 'isActive' | 'createdAt' | 'updatedAt'
+>;
 
 // ── Requisition Form Types ──────────────────────────────────────────────────
 
@@ -687,6 +892,13 @@ export interface RequisitionForm {
   division: string;
   processOwner: string | null;
   budgetItemId: number | null;
+  /** The budget line (sub-budget item) this departmental requisition taps. */
+  budgetLineItemId?: number | null;
+  budgetLineItem?: { id: number; category: string; description: string } | null;
+  /** rfq = draft an RFQ after approval; direct_purchase = quote-backed DP. */
+  sourcingMethod?: 'rfq' | 'direct_purchase';
+  sourcingVendorId?: number | null;
+  sourcingVendor?: { id: number; name: string; email?: string | null } | null;
   projectId: number | null;
   /** The scope item (sub-budget) this requisition draws from — project mode. */
   scopeItemId?: number | null;

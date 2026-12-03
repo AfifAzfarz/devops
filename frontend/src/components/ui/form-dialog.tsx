@@ -74,20 +74,34 @@ export function FormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn(sizeClasses[maxWidth], 'max-h-[90vh] overflow-y-auto p-6', className)}>
-        <DialogHeader>
+      {/*
+        Fixed header and footer, scrollable body. The dialog itself never
+        scrolls; `min-h-0` on the scrolling middle is what lets a flex child
+        shrink below its content height. Header and footer carry no divider
+        rule — the elevation of the modal is the only separation.
+      */}
+      <DialogContent
+        className={cn(
+          sizeClasses[maxWidth],
+          'flex max-h-[90vh] flex-col gap-0 overflow-hidden border p-0 dark:border-gray-700',
+          className
+        )}
+      >
+        <DialogHeader className="shrink-0 px-6 pb-2 pr-12 pt-6">
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-4">{children}</div>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            {children}
+          </div>
 
           {!hideFooter && (
             footer !== undefined ? (
               footer
             ) : (
-              <DialogFooter className="pt-2">
+              <DialogFooter className="shrink-0 px-6 pb-6 pt-2">
                 <Button type="button" variant="outline" onClick={handleCancel}>
                   {cancelLabel}
                 </Button>

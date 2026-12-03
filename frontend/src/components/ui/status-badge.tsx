@@ -29,6 +29,7 @@ export type StatusDomain =
   | 'internalProject'
   | 'projectScope'
   | 'requisition'
+  | 'budget'
   | 'helpdeskStatus'
   | 'helpdeskPriority'
   | 'generic';
@@ -103,6 +104,17 @@ export const statusBadgeClasses: Record<StatusDomain, Record<string, string>> = 
     approved: green,
     completed: emerald,
     rejected: red,
+  },
+  budget: {
+    draft: gray,
+    submitted: blue,
+    amendment_requested: amber,
+    approved: green,
+    rejected: red,
+    active: emerald,
+    closed: gray,
+    // Legacy pre-lifecycle status.
+    request: blue,
   },
   helpdeskStatus: {
     open: blue,

@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth';
 import apiClient from '@/api/client';
 import toast from '@/lib/toast';
 import { formatMYR } from '@/lib/format';
+import { requisitionRef } from '@/lib/utils';
 import type { RequisitionForm } from '@/types';
 
 /**
@@ -155,7 +156,7 @@ export function FinanceTab({ project, refetch }: { project: any, refetch: () => 
                     const label = scopeLabel(req.scopeItemId);
                     return (
                       <TableRow key={req.id}>
-                        <TableCell className="font-medium dark:text-gray-400 text-gray-800">RF-{req.id.toString().padStart(4, '0')}</TableCell>
+                        <TableCell className="font-medium dark:text-gray-400 text-gray-800">{requisitionRef(req)}</TableCell>
                         <TableCell>
                           {label ? (
                             <Badge variant="outline" className="font-mono text-xs">{label}</Badge>
@@ -306,7 +307,7 @@ export function FinanceTab({ project, refetch }: { project: any, refetch: () => 
         open={deleting !== null}
         onOpenChange={() => setDeleting(null)}
         title="Delete requisition?"
-        description={`Delete ${deleting ? `RF-${deleting.id.toString().padStart(4, '0')}` : ''}? Only drafts can be deleted; this cannot be undone.`}
+        description={`Delete ${deleting ? requisitionRef(deleting) : ''}? Only drafts can be deleted; this cannot be undone.`}
         confirmLabel="Delete"
         onConfirm={() => deleting && handleDelete(deleting.id)}
         isConfirming={loading}
@@ -318,7 +319,7 @@ export function FinanceTab({ project, refetch }: { project: any, refetch: () => 
         title="Submit for approval?"
         description={
           submitting
-            ? `RF-${submitting.id.toString().padStart(4, '0')} will leave draft and enter the procurement approval flow. Once approved, its value counts as actual spend on ${scopeLabel(submitting.scopeItemId) ?? 'the project'}.`
+            ? `${requisitionRef(submitting)} will leave draft and enter the procurement approval flow. Once approved, its value counts as actual spend on ${scopeLabel(submitting.scopeItemId) ?? 'the project'}.`
             : ''
         }
         confirmLabel="Submit"

@@ -103,3 +103,15 @@ export function truncate(str: string, length: number): string {
   if (str.length <= length) return str;
   return str.slice(0, length) + '...';
 }
+
+/**
+ * Printed requisition reference. The server assigns this from the `req`
+ * numbering config (REQ-YYYY-####); the id is only a safety fallback for a
+ * record that somehow lacks one — never a second "RF-" series.
+ */
+export function requisitionRef(form: {
+  id: number;
+  referenceNumber?: string | null;
+}): string {
+  return form.referenceNumber || `#${form.id}`;
+}

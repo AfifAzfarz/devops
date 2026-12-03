@@ -180,6 +180,11 @@ model User {
   paymentsPaid               Payment[]             @relation("PaymentPaidBy")
   assetsAssigned             Asset[]               @relation("AssetAssignedTo")
   internalProjectsAssigned   InternalProject[]     @relation("InternalProjectAssignedTo")
+  // Budget request/approval lifecycle
+  budgetItemsRequested       BudgetItem[]          @relation("BudgetRequestedBy")
+  budgetItemsSubmitted       BudgetItem[]          @relation("BudgetSubmittedBy")
+  budgetItemsApproved        BudgetItem[]          @relation("BudgetApprovedBy")
+  budgetRevisions            BudgetRevision[]      @relation("BudgetRevisionActor")
   // Scope & costing sheet
   scopeItemsOwned            ScopeItem[]           @relation("ScopeItemAssignee")
   scopeBaselinesCreated      ScopeBaseline[]       @relation("ScopeBaselineCreator")
@@ -1418,6 +1423,18 @@ model BudgetItem {
   currency         String    @default("MYR")
   status           String    @default("active")
   fiscalYear       String?   @map("fiscal_year")
+  // Scope discriminator: set for programme budgets, null for division budgets.
+  internalProjectId Int?     @map("internal_project_id")
+  // Request → amendment → approval lifecycle. `status` remains a plain string
+  // (reference group `status_budget`); these columns record who submitted and
+  // who approved, and the revision counter drives `budget_revisions.version`.
+  requestedById    Int?      @map("requested_by_id")
+  submittedById    Int?      @map("submitted_by_id")
+  approvedById     Int?      @map("approved_by_id")
+  submittedAt      DateTime? @map("submitted_at")
+  approvedAt       DateTime? @map("approved_at")
+  reviewComment    String?   @map("review_comment") @db.Text
+  revision         Int       @default(1)
   // Department budget fields
   departmentId     Int?      @map("department_id")
   // Event budget fields
@@ -1440,13 +1457,24 @@ model BudgetItem {
   requisitions     RequisitionForm[]
   purchaseOrders   PurchaseOrder[]
   directPurchases  DirectPurchase[]
-  internalProjects InternalProject[]
+  // Internal projects that name this budget as their funding envelope.
+  internalProjects InternalProject[]   @relation("InternalProjectLinkedBudget")
+  // The internal project/programme this budget is *for* (programme scope).
+  internalProject  InternalProject?    @relation("InternalProjectOwnedBudget", fields: [internalProjectId], references: [id], onDelete: Restrict)
+  requestedBy      User?               @relation("BudgetRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  submittedBy      User?               @relation("BudgetSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  approvedBy       User?               @relation("BudgetApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  lines            BudgetLineItem[]
+  revisions        BudgetRevision[]
   costItems        CostItem[]
 
   @@index([budgetType])
   @@index([category])
   @@index([division])
   @@index([status])
+  @@index([fiscalYear])
+  @@index([internalProjectId])
+  @@index([requestedById])
   @@index([isActive])
   @@map("budget_items")
 }
@@ -1456,6 +1484,10 @@ model BudgetExpenditure {
   budgetItemId    Int       @map("budget_item_id")
   amount          Decimal   @db.Decimal(12, 2)
   description     String
+  // Optional category so expenditure utilization can roll up against the same
+  // categories as the budget's line items. Legacy rows stay null and fall back
+  // to the budget's primary line category.
+  category        String?
   vendor          String?
   invoiceNumber   String?   @map("invoice_number")
   poNumber        String?   @map("po_number")
@@ -1468,7 +1500,58 @@ model BudgetExpenditure {
   budgetItem BudgetItem @relation(fields: [budgetItemId], references: [id], onDelete: Cascade)
 
   @@index([budgetItemId])
+  @@index([category])
   @@map("budget_expenditures")
+}
+
+/// Requested items under a budget. A budget's total is the sum of
+/// `qty * unitPrice` across its active lines; each line carries its own
+/// `budget_category` value so category roll-ups reflect what is being bought.
+model BudgetLineItem {
+  id           Int       @id @default(autoincrement())
+  budgetItemId Int       @map("budget_item_id")
+  description  String
+  category     String
+  qty          Int       @default(1)
+  unitPrice    Decimal   @default(0) @map("unit_price") @db.Decimal(12, 2)
+  uom          String?
+  remark       String?
+  sortOrder    Int       @default(0) @map("sort_order")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  budgetItem BudgetItem @relation(fields: [budgetItemId], references: [id], onDelete: Cascade)
+  requisitions RequisitionForm[]
+
+  @@index([budgetItemId])
+  @@index([category])
+  @@map("budget_line_items")
+}
+
+/// Append-only history of a budget's request/amendment lifecycle. Each row
+/// stores the whole record at that point (the `ScopeBaseline` pattern) plus a
+/// computed diff against the previous version, so "what changed" survives even
+/// if the live rows are edited again later.
+model BudgetRevision {
+  id           Int      @id @default(autoincrement())
+  budgetItemId Int      @map("budget_item_id")
+  version      Int
+  /// created | updated | submitted | resubmitted | amendment_requested | approved | rejected
+  event        String
+  actorId      Int?     @map("actor_id")
+  comment      String?  @db.Text
+  snapshot     Json
+  changes      Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  budgetItem BudgetItem @relation(fields: [budgetItemId], references: [id], onDelete: Cascade)
+  actor      User?      @relation("BudgetRevisionActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([budgetItemId, version])
+  @@index([budgetItemId])
+  @@map("budget_revisions")
 }
 
 // ==================== Scope of Work & Costing Sheet ====================
@@ -1710,6 +1793,13 @@ model RequisitionForm {
   division           String?
   processOwner       String?   @map("process_owner")
   budgetItemId       Int?      @map("budget_item_id")
+  // The budget line (category allocation) this requisition taps. Null for
+  // unbudgeted departmental requests; project/programme RFs use scopeItemId.
+  budgetLineItemId   Int?      @map("budget_line_item_id")
+  // How this request is sourced after approval. `rfq` creates a draft RFQ;
+  // `direct_purchase` creates a quote-backed Direct Purchase record instead.
+  sourcingMethod     String    @default("rfq") @map("sourcing_method")
+  sourcingVendorId   Int?      @map("sourcing_vendor_id")
   // Programme requisitions draw from an internal project (the programme)
   internalProjectId  Int?      @map("internal_project_id")
   totalEstimatedCost Decimal   @default(0) @map("total_estimated_cost") @db.Decimal(12, 2)
@@ -1736,6 +1826,8 @@ model RequisitionForm {
 
   items               RequisitionItem[]
   budgetItem          BudgetItem?           @relation(fields: [budgetItemId], references: [id], onDelete: SetNull)
+  budgetLineItem      BudgetLineItem?       @relation(fields: [budgetLineItemId], references: [id], onDelete: SetNull)
+  sourcingVendor      Vendor?               @relation(fields: [sourcingVendorId], references: [id], onDelete: SetNull)
   project             Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
   internalProject     InternalProject?      @relation("RequisitionProgramme", fields: [internalProjectId], references: [id], onDelete: SetNull)
   createdByUser       User?                 @relation("RequisitionCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
@@ -1751,6 +1843,8 @@ model RequisitionForm {
   @@index([projectId])
   @@index([division])
   @@index([budgetItemId])
+  @@index([budgetLineItemId])
+  @@index([sourcingVendorId])
   @@index([createdByUserId])
   @@index([procurementType])
   @@index([purchaseType])
@@ -1993,6 +2087,8 @@ model Vendor {
   goodsReceipts   GoodsReceipt[]
   Payment         Payment[]
   InternalProject InternalProject[]
+  requisitions    RequisitionForm[]
+  rfqInvitations  RfqInvitation[]
 
   @@index([name])
   @@index([isActive])
@@ -2090,6 +2186,7 @@ model RequestForQuotation {
   requisition RequisitionForm? @relation(fields: [requisitionId], references: [id], onDelete: SetNull)
   items       RfqItem[]
   quotations  Quotation[]
+  invitations RfqInvitation[]
 
   @@index([status])
   @@index([requisitionId])
@@ -2106,6 +2203,7 @@ model RfqItem {
   createdAt     DateTime @default(now()) @map("created_at")
 
   rfq      RequestForQuotation @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  quotationItems QuotationItem[]
 
   isActive Boolean @default(true) @map("is_active")
 
@@ -2147,6 +2245,8 @@ model Quotation {
 model QuotationItem {
   id          Int      @id @default(autoincrement())
   quotationId Int      @map("quotation_id")
+  // The RFQ line this quote line prices. Null for manually typed legacy quotes.
+  rfqItemId   Int?     @map("rfq_item_id")
   description String
   qty         Int      @default(1)
   unitPrice   Decimal  @default(0) @map("unit_price") @db.Decimal(12, 2)
@@ -2155,9 +2255,37 @@ model QuotationItem {
   createdAt   DateTime @default(now()) @map("created_at")
 
   quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  rfqItem   RfqItem?  @relation(fields: [rfqItemId], references: [id], onDelete: SetNull)
 
   @@index([quotationId])
+  @@index([rfqItemId])
   @@map("quotation_items")
+}
+
+/// A vendor's secure, tokenized invitation to quote on one RFQ. The raw token
+/// lives only in the emailed link; this table keeps its SHA-256 hash.
+model RfqInvitation {
+  id          Int       @id @default(autoincrement())
+  rfqId       Int       @map("rfq_id")
+  vendorId    Int       @map("vendor_id")
+  tokenHash   String    @map("token_hash")
+  email       String
+  /// pending | sent | viewed | submitted | declined | expired
+  status      String    @default("pending")
+  expiresAt   DateTime  @map("expires_at")
+  sentAt      DateTime? @map("sent_at")
+  viewedAt    DateTime? @map("viewed_at")
+  submittedAt DateTime? @map("submitted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  rfq    RequestForQuotation @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  vendor Vendor              @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([rfqId, vendorId])
+  @@index([tokenHash])
+  @@index([status])
+  @@map("rfq_invitations")
 }
 
 // ==================== Purchase Orders ====================
@@ -2459,7 +2587,8 @@ model InternalProject {
   purchaseOrder PurchaseOrder?    @relation("InternalProjectPO", fields: [purchaseOrderId], references: [id], onDelete: SetNull)
   project       Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
   vendor        Vendor?           @relation(fields: [vendorId], references: [id], onDelete: SetNull)
-  budgetItem    BudgetItem?       @relation(fields: [budgetItemId], references: [id], onDelete: SetNull)
+  budgetItem    BudgetItem?       @relation("InternalProjectLinkedBudget", fields: [budgetItemId], references: [id], onDelete: SetNull)
+  budgetRecords BudgetItem[]      @relation("InternalProjectOwnedBudget")
   assignedTo    User?             @relation("InternalProjectAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
   requisitions  RequisitionForm[] @relation("RequisitionProgramme")
 

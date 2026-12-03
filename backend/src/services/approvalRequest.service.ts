@@ -8,6 +8,7 @@ import { createNotification } from "./notification.service.js";
 // bodies and `export async function` declarations are hoisted.
 import { processApprovalStep } from "./approvalEngine.js";
 import { advanceChain, type ChainSnapshotEntry } from "./timesheetApproval.js";
+import { approveBudget, rejectBudget } from "./budget.service.js";
 
 /** 'YYYY-MM-DD' from a Date, no TZ math. */
 function fmtDay(d: Date): string {
@@ -133,6 +134,7 @@ export async function decideRequest(params: {
   actorId: number;
   action: "approve" | "reject";
   comment?: string | null;
+  isSuperAdmin?: boolean;
 }): Promise<{
   module: string;
   subjectType: string;
@@ -140,7 +142,7 @@ export async function decideRequest(params: {
   status: string;
   subjectStatus: string;
 }> {
-  const { requestId, actorId, action, comment } = params;
+  const { requestId, actorId, action, comment, isSuperAdmin = false } = params;
 
   const request = await prisma.approvalRequest.findUnique({ where: { id: requestId } });
   if (!request) throw new NotFoundError("Approval request not found");
@@ -161,6 +163,7 @@ export async function decideRequest(params: {
     approverId: actorId,
     action,
     comment: comment ?? null,
+    isSuperAdmin,
   });
 
   // A requisition with a multi-step chain reports `under_review` here even
@@ -184,13 +187,18 @@ export async function decideRequest(params: {
       : request.title
     : `${request.title} — ${comment ? `${comment} · ` : ""}still awaiting the next approver`;
 
-  await createNotification(
-    request.requesterId,
-    status === "approved" ? "approval_approved" : "approval_rejected",
-    title,
-    body,
-    moduleLink(request.module)
-  );
+  // Budget decisions notify the requester inside the budget service, including
+  // the revision/comment context. Re-sending the generic notification here
+  // would duplicate it.
+  if (request.module !== "budget") {
+    await createNotification(
+      request.requesterId,
+      status === "approved" ? "approval_approved" : "approval_rejected",
+      title,
+      body,
+      moduleLink(request.module)
+    );
+  }
 
   return {
     module: request.module,
@@ -208,6 +216,8 @@ function moduleLink(module: string): string {
       return "/my-work/timesheet";
     case "requisition":
       return "/procurement/requisitions";
+    case "budget":
+      return "/procurement/budget";
     case "purchase-order":
       return "/procurement/purchase-orders";
     case "payment":
@@ -237,8 +247,9 @@ async function applyDecision(params: {
   approverId: number;
   action: "approve" | "reject";
   comment: string | null;
+  isSuperAdmin?: boolean;
 }): Promise<{ subjectStatus: string }> {
-  const { subjectType, subjectId, approverId, action, comment } = params;
+  const { subjectType, subjectId, approverId, action, comment, isSuperAdmin = false } = params;
   const approved = action === "approve";
 
   switch (subjectType) {
@@ -455,6 +466,23 @@ async function applyDecision(params: {
         comment ?? undefined
       );
       return { subjectStatus: outcome.requisitionStatus };
+    }
+
+    case "BudgetItem": {
+      // Budgets use a shared single-gate: the service moves the request and
+      // settles every ledger row, so an approval from the inbox and one from
+      // the Budget page cannot disagree.
+      if (approved) {
+        const item = await approveBudget(subjectId, approverId, comment ?? null, isSuperAdmin);
+        return { subjectStatus: item.status };
+      }
+      const item = await rejectBudget(
+        subjectId,
+        approverId,
+        comment ?? "Rejected",
+        isSuperAdmin
+      );
+      return { subjectStatus: item.status };
     }
 
     default:

@@ -56,6 +56,72 @@ const upload = multer({
   },
 });
 
+// ── Quotation attachments ───────────────────────────────────────────────────
+// Requisition pre-quotes and proposal files. Stricter than the generic upload:
+// PDF/image/Word only, 10MB, stored in a dedicated folder that the AI analysis
+// can read safely.
+
+const quotationDir = path.join(uploadsDir, "quotations");
+if (!fs.existsSync(quotationDir)) fs.mkdirSync(quotationDir, { recursive: true });
+
+const QUOTATION_MIME = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]);
+const QUOTATION_EXT = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp", ".doc", ".docx"]);
+
+const quotationUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, quotationDir),
+    filename: (_req, file, cb) => {
+      const extension = path.extname(file.originalname).toLowerCase();
+      cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`);
+    },
+  }),
+  fileFilter: (_req, file, cb) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    if (!QUOTATION_MIME.has(file.mimetype) || !QUOTATION_EXT.has(extension)) {
+      cb(new AppError(400, "Only PDF, image or Word documents are allowed."));
+      return;
+    }
+    cb(null, true);
+  },
+  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+});
+
+// POST /api/upload/quotation - upload quotation/proposal attachments
+router.post(
+  "/quotation",
+  authenticate,
+  quotationUpload.array("files", 5),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+      if (files.length === 0) {
+        return res.status(400).json({ success: false, error: "No files uploaded" });
+      }
+
+      res.status(201).json({
+        success: true,
+        data: files.map((file) => ({
+          name: file.originalname,
+          size: file.size,
+          mimeType: file.mimetype,
+          path: file.path,
+          url: `/api/upload/file/quotations/${file.filename}`,
+        })),
+        message: `${files.length} file(s) uploaded`,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // POST /api/upload - Upload files
 router.post(
   "/",

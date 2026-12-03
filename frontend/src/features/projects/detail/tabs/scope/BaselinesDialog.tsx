@@ -76,8 +76,8 @@ export function BaselinesDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl px-6 pt-8 pb-6">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-0 overflow-hidden border p-0 dark:border-gray-700">
+        <DialogHeader className="shrink-0 px-6 pb-2 pr-12 pt-6">
           <DialogTitle className="flex items-center gap-2">
             <History className="h-4 w-4" />
             Scope Baselines
@@ -87,6 +87,8 @@ export function BaselinesDialog({
             requests. History is append-only — it stands as the record.
           </DialogDescription>
         </DialogHeader>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
 
         {creating ? (
           <div className="space-y-3 rounded-md border dark:border-gray-800 p-3">
@@ -182,9 +184,10 @@ export function BaselinesDialog({
             </TableBody>
           </Table>
         )}
+        </div>
 
         {canEdit && !creating && (
-          <div className="flex justify-end">
+          <div className="flex shrink-0 justify-end px-6 pb-6 pt-2">
             <Button size="sm" onClick={() => setCreating(true)}>
               <Plus className="mr-2 h-4 w-4" />
               New Baseline
@@ -195,8 +198,8 @@ export function BaselinesDialog({
         {/* Diff view — one revision against the live tree */}
         {comparing && (
           <Dialog open onOpenChange={(next) => !next && setComparing(null)}>
-            <DialogContent className="max-w-3xl px-6 pt-8 pb-6">
-              <DialogHeader>
+            <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-0 overflow-hidden border p-0 dark:border-gray-700">
+              <DialogHeader className="shrink-0 px-6 pb-2 pr-12 pt-6">
                 <DialogTitle>
                   Diff — Rev {comparing.revision} "{comparing.name}" vs current
                 </DialogTitle>
@@ -205,12 +208,13 @@ export function BaselinesDialog({
                   amber = changed (old → new).
                 </DialogDescription>
               </DialogHeader>
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
               {compareLoading ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">Loading snapshot…</p>
               ) : !diffRows ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">Snapshot unavailable.</p>
               ) : (
-                <div className="max-h-[55vh] overflow-y-auto">
+                <div>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -262,6 +266,7 @@ export function BaselinesDialog({
                   </Table>
                 </div>
               )}
+              </div>
             </DialogContent>
           </Dialog>
         )}

@@ -384,15 +384,16 @@ export function CostingSheetTab({ project }: { project: any }) {
 
       {/* Spending details for one scope item */}
       <Dialog open={spendingFor !== null} onOpenChange={(open) => !open && setSpendingFor(null)}>
-        <DialogContent className="max-w-lg px-6 pt-8 pb-6">
-          <DialogHeader>
-            <DialogTitle>
+        <DialogContent className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden border p-0 dark:border-gray-700">
+          <DialogHeader className="shrink-0 px-6 pb-2 pr-12 pt-6">
+            <DialogTitle className="text-sm">
               Spending — {spendingFor?.wbsNumber} {spendingFor?.title}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-muted-foreground">
               Approved requisitions raised for this scope item.
             </DialogDescription>
           </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
           {(() => {
             const linked = (project.requisitionForms ?? []).filter(
               (req: any) => req.scopeItemId === spendingFor?.id && req.status === 'approved'
@@ -406,10 +407,12 @@ export function CostingSheetTab({ project }: { project: any }) {
                 {linked.map((req: any) => {
                   const files = (req.metadata?.attachments ?? []) as { url: string; name: string; size?: number }[];
                   return (
-                    <div key={req.id} className="space-y-1 rounded-md border px-3 py-2 text-sm">
+                    <div key={req.id} className="space-y-1 rounded-md border dark:border-gray-600 px-3 py-2 text-sm">
                       <div className="flex items-center justify-between">
                         <div>
-                          <span className="font-medium">{req.division === 'PROJECT' ? 'Project spend' : req.division}</span>
+                          <span className="font-medium dark:text-gray-400 text-gray-800">
+                            {req.division === 'PROJECT' ? 'Project spend' : req.division}
+                          </span>
                           <span className="ml-2 text-xs text-muted-foreground">
                             {req.items?.length ?? 0} item(s)
                           </span>
@@ -420,7 +423,7 @@ export function CostingSheetTab({ project }: { project: any }) {
                         </div>
                       </div>
                       {files.length > 0 && (
-                        <div className="flex flex-wrap gap-1 border-t pt-1.5">
+                        <div className="flex flex-wrap gap-1 border-t dark:border-gray-600 pt-1.5">
                           {files.map((file) => (
                             <a
                               key={file.url}
@@ -438,15 +441,16 @@ export function CostingSheetTab({ project }: { project: any }) {
                     </div>
                   );
                 })}
-                <div className="flex justify-between border-t pt-2 text-sm font-medium">
-                  <span>Total spend</span>
-                  <span>
+                <div className="flex justify-between border-t dark:border-gray-600 pt-2 text-sm font-medium">
+                  <span className="text-muted-foreground">Total spend</span>
+                  <span className="text-right dark:text-gray-400 text-gray-800">
                     {formatMYR(linked.reduce((sum: number, req: any) => sum + Number(req.totalEstimatedCost), 0))}
                   </span>
                 </div>
               </div>
             );
           })()}
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -962,12 +966,12 @@ function ScopeTrackingRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={onShowSpending}>
+            <DropdownMenuItem onClick={onShowSpending} className="hover:cursor-pointer">
               <ReceiptText className="mr-2 h-3.5 w-3.5" />
               Spending details
             </DropdownMenuItem>
             {editable && (
-              <DropdownMenuItem onClick={onCreateRequisition}>
+              <DropdownMenuItem onClick={onCreateRequisition} className="hover:cursor-pointer">
                 <FilePlus2 className="mr-2 h-3.5 w-3.5" />
                 Create new requisition
               </DropdownMenuItem>

@@ -159,7 +159,7 @@ export function RichTextEditor({
     return (
       <div
         className={cn(
-          'w-full rounded-md border border-input bg-background animate-pulse',
+          'w-full rounded-md border dark:border-gray-700 border-input bg-background animate-pulse',
           className
         )}
         style={{ minHeight: `${minHeight + 40}px` }}
@@ -170,7 +170,7 @@ export function RichTextEditor({
   return (
     <div
       className={cn(
-        'rich-text-editor w-full rounded-md border border-input bg-background shadow-sm transition-colors',
+        'rich-text-editor w-full rounded-md border dark:border-gray-700 border-input bg-background shadow-sm transition-colors',
         'focus-within:ring-1 focus-within:ring-ring focus-within:border-ring',
         disabled && 'pointer-events-none opacity-60 bg-muted/30',
         className

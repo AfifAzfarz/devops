@@ -11,6 +11,7 @@ import prisma from "../config/database.js";
 import { createApprovalChain, processApprovalStep } from "../services/approvalEngine.js";
 import { recomputeScopeCosts } from "./scope.routes.js";
 import { generateReferenceNumber } from "../lib/numberGenerator.js";
+import { routeApprovedRequisition } from "../services/procurementRouting.service.js";
 
 const router = Router();
 
@@ -38,6 +39,11 @@ const createRequisitionSchema = z.object({
   division: z.string().min(1).optional().nullable(),
   processOwner: z.string().optional().nullable(),
   budgetItemId: z.number().int().positive().optional().nullable(),
+  /** The budget line (category allocation) this request taps. */
+  budgetLineItemId: z.number().int().positive().optional().nullable(),
+  /** rfq = create a draft RFQ after approval; direct_purchase = quote-backed DP. */
+  sourcingMethod: z.enum(["rfq", "direct_purchase"]).optional(),
+  sourcingVendorId: z.number().int().positive().optional().nullable(),
   projectId: z.number().int().positive().optional().nullable(),
   // Programme requisitions draw from an internal project
   internalProjectId: z.number().int().positive().optional().nullable(),
@@ -113,6 +119,8 @@ router.get(
           include: {
             items: { where: { deletedAt: null, isActive: true } },
             budgetItem: { select: { id: true, description: true, division: true, allocatedBudget: true, utilizedBudget: true, currency: true, budgetType: true } },
+            budgetLineItem: { select: { id: true, category: true, description: true } },
+          sourcingVendor: { select: { id: true, name: true, email: true } },
             project: { select: { id: true, name: true } },
             internalProject: { select: { id: true, name: true } },
             approvals: {
@@ -159,12 +167,14 @@ router.get(
   authenticate,
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = parseInt(String(req.params.id), 10);
       const form = await prisma.requisitionForm.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
         include: {
           items: { where: { deletedAt: null, isActive: true }, orderBy: { id: "asc" } },
           budgetItem: { select: { id: true, description: true, division: true, allocatedBudget: true, utilizedBudget: true, currency: true, budgetType: true } },
+          budgetLineItem: { select: { id: true, category: true, description: true } },
+          sourcingVendor: { select: { id: true, name: true, email: true } },
           approvals: {
             include: { approver: { select: { id: true, name: true, email: true } } },
             orderBy: { order: "asc" },
@@ -212,12 +222,67 @@ router.post(
         }
       }
 
+      // A sub-budget line must belong to the budget it is charged to. This
+      // keeps the requisition's spend attached to a real category allocation
+      // and is what the budget summary uses to attribute utilization.
+      if (formData.budgetLineItemId) {
+        if (!formData.budgetItemId) {
+          return res.status(400).json({
+            success: false,
+            error: "Choose the budget before selecting one of its items.",
+          });
+        }
+        const line = await prisma.budgetLineItem.findFirst({
+          where: {
+            id: formData.budgetLineItemId,
+            budgetItemId: formData.budgetItemId,
+            isActive: true,
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!line) {
+          return res.status(400).json({
+            success: false,
+            error: "The selected budget item does not belong to that budget.",
+          });
+        }
+      }
+
+      const sourcingMethod = formData.sourcingMethod || "rfq";
+      if (sourcingMethod === "direct_purchase") {
+        if (!formData.sourcingVendorId) {
+          return res.status(400).json({
+            success: false,
+            error: "Choose the vendor that provided the quotation.",
+          });
+        }
+        const vendor = await prisma.vendor.findFirst({
+          where: {
+            id: formData.sourcingVendorId,
+            isActive: true,
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!vendor) {
+          return res.status(400).json({
+            success: false,
+            error: "The selected vendor is not active.",
+          });
+        }
+      }
+
       const form = await prisma.requisitionForm.create({
         data: {
           // Printed reference from the `req` numbering config (REQ-2026-0001)
           referenceNumber: await generateReferenceNumber('req'),
           division,
           budgetItemId: formData.budgetItemId || null,
+          budgetLineItemId: formData.budgetLineItemId || null,
+          sourcingMethod,
+          sourcingVendorId:
+            sourcingMethod === "direct_purchase" ? formData.sourcingVendorId : null,
           projectId: formData.projectId || null,
           internalProjectId: formData.internalProjectId || null,
           scopeItemId: formData.scopeItemId || null,
@@ -253,6 +318,8 @@ router.post(
         include: {
           items: true,
           budgetItem: { select: { id: true, description: true } },
+          budgetLineItem: { select: { id: true, category: true, description: true } },
+          sourcingVendor: { select: { id: true, name: true, email: true } },
           project: { select: { id: true, name: true } },
           internalProject: { select: { id: true, name: true } },
         },
@@ -284,7 +351,7 @@ router.put(
   validate(updateRequisitionSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = parseInt(String(req.params.id), 10);
       const existing = await prisma.requisitionForm.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });
@@ -298,6 +365,70 @@ router.put(
       }
 
       const { items, ...formData } = req.body;
+
+      const nextBudgetItemId =
+        formData.budgetItemId !== undefined
+          ? formData.budgetItemId
+          : existing.budgetItemId;
+      const nextBudgetLineItemId =
+        formData.budgetLineItemId !== undefined
+          ? formData.budgetLineItemId
+          : formData.budgetItemId !== undefined &&
+              formData.budgetItemId !== existing.budgetItemId
+            ? null
+            : existing.budgetLineItemId;
+
+      if (nextBudgetLineItemId) {
+        if (!nextBudgetItemId) {
+          return res.status(400).json({
+            success: false,
+            error: "Choose the budget before selecting one of its items.",
+          });
+        }
+        const line = await prisma.budgetLineItem.findFirst({
+          where: {
+            id: nextBudgetLineItemId,
+            budgetItemId: nextBudgetItemId,
+            isActive: true,
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!line) {
+          return res.status(400).json({
+            success: false,
+            error: "The selected budget item does not belong to that budget.",
+          });
+        }
+      }
+
+      const nextSourcingMethod =
+        formData.sourcingMethod !== undefined
+          ? formData.sourcingMethod
+          : existing.sourcingMethod;
+      const nextSourcingVendorId =
+        formData.sourcingVendorId !== undefined
+          ? formData.sourcingVendorId
+          : existing.sourcingVendorId;
+
+      if (nextSourcingMethod === "direct_purchase") {
+        if (!nextSourcingVendorId) {
+          return res.status(400).json({
+            success: false,
+            error: "Choose the vendor that provided the quotation.",
+          });
+        }
+        const vendor = await prisma.vendor.findFirst({
+          where: { id: nextSourcingVendorId, isActive: true, deletedAt: null },
+          select: { id: true },
+        });
+        if (!vendor) {
+          return res.status(400).json({
+            success: false,
+            error: "The selected vendor is not active.",
+          });
+        }
+      }
 
       // Project-mode edits: the scope link moves, and attachments merge into
       // metadata (replacing the previous list — the dialog sends the full set).
@@ -317,6 +448,30 @@ router.put(
             ...(formData.budgetItemId !== undefined && {
               budgetItem: formData.budgetItemId ? { connect: { id: formData.budgetItemId } } : { disconnect: true },
             }),
+            ...(formData.budgetLineItemId !== undefined && {
+              budgetLineItem: formData.budgetLineItemId
+                ? { connect: { id: formData.budgetLineItemId } }
+                : { disconnect: true },
+            }),
+            ...(formData.sourcingMethod !== undefined && {
+              sourcingMethod: formData.sourcingMethod,
+            }),
+            ...(formData.sourcingVendorId !== undefined && {
+              sourcingVendor: formData.sourcingVendorId
+                ? { connect: { id: formData.sourcingVendorId } }
+                : { disconnect: true },
+            }),
+            ...(formData.sourcingMethod === "rfq" &&
+              formData.sourcingVendorId === undefined && {
+                sourcingVendor: { disconnect: true },
+              }),
+            // Changing the budget without naming a new line clears the old
+            // line; the dialog then asks for the new budget's item.
+            ...(formData.budgetItemId !== undefined &&
+              formData.budgetItemId !== existing.budgetItemId &&
+              formData.budgetLineItemId === undefined && {
+                budgetLineItem: { disconnect: true },
+              }),
             // Relation syntax for every FK: with budgetItem above, Prisma
             // selects its strict (relation-only) input type, where scalar
             // foreign keys like projectId are rejected as unknown arguments.
@@ -405,7 +560,7 @@ router.delete(
   authenticate,
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = parseInt(String(req.params.id), 10);
       const existing = await prisma.requisitionForm.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });
@@ -451,9 +606,9 @@ router.delete(
 router.put(
   "/:id/submit",
   authenticate,
-  async (req: Request, res: Response) => {
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
 
       const existing = await prisma.requisitionForm.findFirst({
         where: { id, isActive: true, deletedAt: null },
@@ -468,6 +623,23 @@ router.put(
         return res.status(400).json({
           error: `Cannot submit a form with status "${existing.status}". Only "draft" forms can be submitted.`,
         });
+      }
+
+      // A direct-purchase requisition is the approval gate for a quote-backed
+      // quick buy. It must name the vendor and carry the pre-received quote,
+      // because approval will create the Direct Purchase record from it.
+      if (existing.sourcingMethod === "direct_purchase") {
+        const attachments = (existing.metadata as any)?.attachments;
+        if (!existing.sourcingVendorId) {
+          return res.status(400).json({
+            error: "Choose the vendor that provided the quotation before submitting.",
+          });
+        }
+        if (!Array.isArray(attachments) || attachments.length === 0) {
+          return res.status(400).json({
+            error: "Attach the pre-received quotation before submitting.",
+          });
+        }
       }
 
       const user = (req as any).user;
@@ -514,6 +686,10 @@ router.put(
             },
           });
         }
+
+        // No approval chain: the request is approved now, so create its
+        // sourcing document (draft RFQ or quote-backed Direct Purchase).
+        await routeApprovedRequisition(id);
       } else {
         // Set to under_review since we have an approval chain
         await prisma.requisitionForm.update({
@@ -532,6 +708,8 @@ router.put(
               allocatedBudget: true, utilizedBudget: true, currency: true,
             },
           },
+          budgetLineItem: { select: { id: true, category: true, description: true } },
+          sourcingVendor: { select: { id: true, name: true, email: true } },
           approvals: {
             include: { approver: { select: { id: true, name: true, email: true } } },
             orderBy: { order: "asc" },
@@ -561,9 +739,9 @@ router.put(
   "/:id/approve",
   authenticate,
   requirePermission("procurement.requisition.approve"),
-  async (req: Request, res: Response) => {
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const body = approveRejectSchema.parse(req.body);
 
       const existing = await prisma.requisitionForm.findFirst({
@@ -626,6 +804,8 @@ router.put(
               allocatedBudget: true, utilizedBudget: true, currency: true,
             },
           },
+          budgetLineItem: { select: { id: true, category: true, description: true } },
+          sourcingVendor: { select: { id: true, name: true, email: true } },
         },
       });
 
@@ -636,11 +816,8 @@ router.put(
         });
       }
 
-      if (body.action === "rejected" && existing.status === "approved" && existing.budgetItemId) {
-        await prisma.budgetItem.update({
-          where: { id: existing.budgetItemId },
-          data: { utilizedBudget: { decrement: existing.totalEstimatedCost } },
-        });
+      if (body.action === "approved") {
+        await routeApprovedRequisition(existing.id);
       }
 
       if (existing.projectId) await recomputeScopeCosts(prisma, existing.projectId);
@@ -666,9 +843,9 @@ const approvalStepSchema = z.object({
 router.put(
   "/:id/approve-step",
   authenticate,
-  async (req: Request, res: Response) => {
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const body = approvalStepSchema.parse(req.body);
       const user = (req as any).user;
 
@@ -700,9 +877,9 @@ router.put(
 router.get(
   "/:id/approval-status",
   authenticate,
-  async (req: Request, res: Response) => {
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
 
       const approvals = await prisma.requisitionApproval.findMany({
         where: { requisitionId: id },

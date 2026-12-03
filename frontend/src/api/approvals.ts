@@ -17,7 +17,8 @@ export type ApprovalModule =
   | 'payment'
   | 'deployment'
   | 'change'
-  | 'enrollment';
+  | 'enrollment'
+  | 'budget';
 
 export interface ApprovalRequest {
   id: number;
@@ -95,6 +96,7 @@ export const moduleLabel: Record<string, string> = {
   deployment: 'Deployment',
   change: 'Change',
   enrollment: 'Enrollment',
+  budget: 'Budget',
 };
 
 /**

@@ -103,14 +103,16 @@ export async function previewNextReferenceNumber(refType: string): Promise<strin
   return formatReferenceNumber(config);
 }
 
-export function formatReferenceNumber(config: {
-  prefix: string;
-  separator: string;
-  yearFormat: string;
-  digitPadding: number;
-  currentCounter: number;
-}): string {
-  const year = new Date().getFullYear();
+export function formatReferenceNumber(
+  config: {
+    prefix: string;
+    separator: string;
+    yearFormat: string;
+    digitPadding: number;
+    currentCounter: number;
+  },
+  year = new Date().getFullYear()
+): string {
   const counterStr = String(config.currentCounter).padStart(config.digitPadding, "0");
 
   // `NONE` omits the year segment *and* its separator. Employee numbers are

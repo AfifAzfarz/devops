@@ -9,6 +9,7 @@ import { PortalLayout } from '@/features/portal/PortalLayout';
 import { PortalSubmitPage } from '@/features/portal/PortalSubmitPage';
 import { PortalTrackPage } from '@/features/portal/PortalTrackPage';
 import { PortalTicketDetailPage } from '@/features/portal/PortalTicketDetailPage';
+import { VendorQuotePage } from '@/features/vendorPortal/VendorQuotePage';
 
 /**
  * Router.
@@ -57,6 +58,11 @@ export function AppRouter() {
           <Route path="track" element={<PortalTrackPage />} />
           <Route path="tickets/:publicId" element={<PortalTicketDetailPage />} />
         </Route>
+
+        {/* Public vendor quotation page. Same reasoning as the helpdesk
+            portal: the emailed token is the credential, so it must not sit
+            behind staff auth or `PublicRoute`. It renders no staff chrome. */}
+        <Route path="/portal/rfq/:token" element={<VendorQuotePage />} />
 
         <Route
           path="/"

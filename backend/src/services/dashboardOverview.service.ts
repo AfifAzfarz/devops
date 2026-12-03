@@ -472,7 +472,13 @@ export async function orgBlock() {
       take: 200,
     }),
     prisma.budgetItem.aggregate({
-      where: { deletedAt: null },
+      // Only post-approval budgets count as allocated spend; drafts and
+      // submitted requests must not appear on the org dashboard.
+      where: {
+        deletedAt: null,
+        isActive: true,
+        status: { in: ["approved", "active", "closed"] },
+      },
       _sum: { allocatedBudget: true, utilizedBudget: true },
     }),
     prisma.incident.findMany({

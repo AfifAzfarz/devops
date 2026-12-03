@@ -62,10 +62,14 @@ const referenceDataGroups: Record<string, { value: string; label: string; sortOr
     { value: "urgent", label: "Urgent", sortOrder: 4 },
   ],
   status_budget: [
-    { value: "request", label: "Request", sortOrder: 1 },
-    { value: "approved", label: "Approved", sortOrder: 2 },
-    { value: "active", label: "Active", sortOrder: 3 },
-    { value: "closed", label: "Closed", sortOrder: 4 },
+    { value: "draft", label: "Draft", sortOrder: 1 },
+    { value: "submitted", label: "Submitted", sortOrder: 2 },
+    { value: "amendment_requested", label: "Amendment Requested", sortOrder: 3 },
+    { value: "approved", label: "Approved", sortOrder: 4 },
+    { value: "rejected", label: "Rejected", sortOrder: 5 },
+    { value: "active", label: "Active", sortOrder: 6 },
+    { value: "closed", label: "Closed", sortOrder: 7 },
+    { value: "request", label: "Request", sortOrder: 8 },
   ],
   status_requisition: [
     { value: "draft", label: "Draft", sortOrder: 1 },

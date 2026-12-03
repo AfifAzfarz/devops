@@ -304,8 +304,8 @@ function TransferSuperAdminDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden border p-0 dark:border-gray-700">
+        <DialogHeader className="shrink-0 px-6 pb-2 pr-12 pt-6">
           <DialogTitle>Transfer super administrator</DialogTitle>
           <DialogDescription>
             The role moves from {current?.name ?? 'the current holder'} to the person you choose.
@@ -313,7 +313,7 @@ function TransferSuperAdminDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
           <div className="space-y-2">
             <Label>Successor</Label>
             <Input
@@ -374,7 +374,7 @@ function TransferSuperAdminDialog({
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 px-6 pb-6 pt-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
