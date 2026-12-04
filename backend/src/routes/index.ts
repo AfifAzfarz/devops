@@ -42,6 +42,7 @@ import teamRoutes from "./team.routes.js";
 import approvalsRoutes from "./approvals.routes.js";
 import scopeRoutes from "./scope.routes.js";
 import costingRoutes from "./costing.routes.js";
+import procurementSummaryRoutes from "./procurementSummary.routes.js";
 
 const router = Router();
 
@@ -80,6 +81,7 @@ router.use("/direct-purchases", directPurchaseRoutes);
 router.use("/goods-receipts", goodsReceiptRoutes);
 router.use("/assets", assetRoutes);
 router.use("/payments", paymentRoutes);
+router.use("/procurement-summary", procurementSummaryRoutes);
 router.use("/internal-projects", internalProjectRoutes);
 router.use("/helpdesk", helpdeskRoutes);
 // Public portal — mounted beside (not inside) the authenticated helpdesk

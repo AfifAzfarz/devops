@@ -49,6 +49,7 @@ import { HelpdeskTicketDetailPage } from '@/features/helpdesk/HelpdeskTicketDeta
 import { HelpdeskManagePage } from '@/features/helpdesk/HelpdeskManagePage';
 import { HelpdeskReportPage } from '@/features/helpdesk/HelpdeskReportPage';
 import { BudgetPage } from '@/features/procurement/BudgetPage';
+import { FinanceSummaryPage } from '@/features/procurement/FinanceSummaryPage';
 import { RequisitionsPage } from '@/features/procurement/RequisitionsPage';
 import { RequisitionManagePage } from '@/features/procurement/RequisitionManagePage';
 import { VendorManagementPage } from '@/features/procurement/VendorManagementPage';
@@ -321,6 +322,15 @@ export const APP_ROUTES: AppRoute[] = [
   },
 
   // ── Procurement ─────────────────────────────────────────────────────────
+  {
+    path: 'procurement/summary',
+    element: <FinanceSummaryPage />,
+    meta: {
+      title: 'Summary',
+      permission: 'procurement.summary.view',
+      nav: { group: 'procurement', label: 'Summary', icon: BarChart3 },
+    },
+  },
   {
     path: 'procurement/budget',
     element: <BudgetPage />,

@@ -414,6 +414,109 @@ export function rfqInvitationEmail(params: {
   };
 }
 
+/** Winner notification — sent when a quotation is awarded, before the PO exists. */
+export function rfqAwardedEmail(params: {
+  vendorName: string;
+  rfqNumber: string;
+  title: string;
+}): { subject: string; html: string; text: string } {
+  const vendor = escapeHtml(params.vendorName);
+  const rfqNumber = escapeHtml(params.rfqNumber);
+  const title = escapeHtml(params.title);
+
+  return {
+    subject: `${params.rfqNumber} — You have been selected`,
+    text: [
+      `Dear ${params.vendorName},`,
+      "",
+      `Thank you for your quotation for ${params.rfqNumber} — ${params.title}.`,
+      "",
+      "We are pleased to inform you that your quotation has been selected.",
+      "A purchase order will be issued to you shortly. Please treat this email as an",
+      "intent to award and do not commence supply until the purchase order is received.",
+      "",
+      "If you have any questions, reply quoting the RFQ number above.",
+      "",
+      "Best regards,",
+      "Procurement Team",
+    ].join("\n"),
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"></head>
+      <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div style="background: #1e40af; color: white; padding: 20px; border-radius: 8px 8px 0 0;">
+          <h1 style="margin: 0; font-size: 24px;">Quotation Selected</h1>
+        </div>
+        <div style="background: #f8fafc; padding: 20px; border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 8px 8px;">
+          <p>Dear <strong>${vendor}</strong>,</p>
+          <p>Thank you for your quotation for:</p>
+          <div style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px; margin: 16px 0;">
+            <p style="margin: 0 0 4px;"><strong>${rfqNumber}</strong></p>
+            <p style="margin: 0; color: #475569;">${title}</p>
+          </div>
+          <p>We are pleased to inform you that <strong>your quotation has been selected</strong>.</p>
+          <p>A purchase order will be issued to you shortly. Please treat this email as an intent to award and do not commence supply until the purchase order is received.</p>
+          <p style="color: #64748b; font-size: 14px;">If you have any questions, reply to this email quoting the RFQ number above.</p>
+          <p style="margin-bottom: 0;">Best regards,<br /><strong>Procurement Team</strong></p>
+        </div>
+      </body>
+      </html>
+    `,
+  };
+}
+
+/** Courteous decline for vendors who quoted but were not selected. */
+export function rfqNotSelectedEmail(params: {
+  vendorName: string;
+  rfqNumber: string;
+  title: string;
+}): { subject: string; html: string; text: string } {
+  const vendor = escapeHtml(params.vendorName);
+  const rfqNumber = escapeHtml(params.rfqNumber);
+  const title = escapeHtml(params.title);
+
+  return {
+    subject: `${params.rfqNumber} — Thank you for your quotation`,
+    text: [
+      `Dear ${params.vendorName},`,
+      "",
+      `Thank you for taking the time to quote for ${params.rfqNumber} — ${params.title}.`,
+      "",
+      "After evaluating the submissions, we have decided to proceed with another vendor",
+      "on this occasion.",
+      "",
+      "We appreciate the effort you put into your quotation and would like to keep you",
+      "informed of future opportunities. We hope to work with you on a future requirement.",
+      "",
+      "Best regards,",
+      "Procurement Team",
+    ].join("\n"),
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"></head>
+      <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div style="background: #334155; color: white; padding: 20px; border-radius: 8px 8px 0 0;">
+          <h1 style="margin: 0; font-size: 22px;">Thank You for Your Quotation</h1>
+        </div>
+        <div style="background: #f8fafc; padding: 20px; border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 8px 8px;">
+          <p>Dear <strong>${vendor}</strong>,</p>
+          <p>Thank you for taking the time to quote for:</p>
+          <div style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px; margin: 16px 0;">
+            <p style="margin: 0 0 4px;"><strong>${rfqNumber}</strong></p>
+            <p style="margin: 0; color: #475569;">${title}</p>
+          </div>
+          <p>After evaluating the submissions, we have decided to proceed with another vendor on this occasion.</p>
+          <p>We appreciate the effort you put into your quotation and would like to keep you informed of future opportunities. We hope to work with you on a future requirement.</p>
+          <p style="margin-bottom: 0;">Best regards,<br /><strong>Procurement Team</strong></p>
+        </div>
+      </body>
+      </html>
+    `,
+  };
+}
+
 /** Confirmation sent to an external reporter right after their ticket lands. */
 export function portalTicketAckEmail(  contactName: string,
   ticketNumber: string,

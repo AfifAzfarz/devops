@@ -22,6 +22,15 @@ export default defineConfig({
         target: process.env.VITE_PROXY_TARGET || 'http://localhost:8080',
         changeOrigin: true,
       },
+      // The notification socket connects to `window.location.origin` when no
+      // VITE_SOCKET_URL is baked in. Without this entry the dev server answers
+      // the handshake with index.html and live notifications — bell, popup and
+      // chime — silently stop arriving.
+      '/socket.io': {
+        target: process.env.VITE_PROXY_TARGET || 'http://localhost:8080',
+        ws: true,
+        changeOrigin: true,
+      },
     },
   },
 });

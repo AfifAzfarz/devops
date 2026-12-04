@@ -97,19 +97,38 @@ router.get(
   authenticate,
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { status, search, page = "1", limit = "50" } = req.query;
+      const { status, search, division, page = "1", limit = "50", withoutRfq, sourcingMethod } = req.query;
       const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
       const limitNum = Math.min(100, Math.max(1, parseInt(limit as string, 10) || 50));
       const skip = (pageNum - 1) * limitNum;
 
       const where: any = { deletedAt: null, isActive: true };
 
-      if (status) where.status = status;
+      if (status) {
+        // Accept "approved" or a comma list ("approved,in_procurement") so a
+        // picker can ask for several statuses in one paginated request.
+        const statuses = String(status)
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean);
+        where.status = statuses.length > 1 ? { in: statuses } : statuses[0];
+      }
+      if (division) where.division = division as string;
+      if (sourcingMethod) where.sourcingMethod = sourcingMethod as string;
+
+      // RFQ-eligible only: approved, not routed to direct purchase, and not
+      // already attached to a live RFQ (auto-created or manual).
+      if (withoutRfq === "true") {
+        where.RequestForQuotation = { none: { isActive: true, deletedAt: null } };
+      }
+
       if (search) {
         where.OR = [
+          { referenceNumber: { contains: search as string, mode: "insensitive" } },
           { division: { contains: search as string, mode: "insensitive" } },
           { processOwner: { contains: search as string, mode: "insensitive" } },
           { purpose: { contains: search as string, mode: "insensitive" } },
+          { requestedByName: { contains: search as string, mode: "insensitive" } },
         ];
       }
 
@@ -169,7 +188,7 @@ router.get(
     try {
       const id = parseInt(String(req.params.id), 10);
       const form = await prisma.requisitionForm.findFirst({
-        where: { id: parseInt(id, 10), deletedAt: null },
+        where: { id, deletedAt: null },
         include: {
           items: { where: { deletedAt: null, isActive: true }, orderBy: { id: "asc" } },
           budgetItem: { select: { id: true, description: true, division: true, allocatedBudget: true, utilizedBudget: true, currency: true, budgetType: true } },
@@ -353,7 +372,7 @@ router.put(
     try {
       const id = parseInt(String(req.params.id), 10);
       const existing = await prisma.requisitionForm.findFirst({
-        where: { id: parseInt(id, 10), deletedAt: null },
+        where: { id, deletedAt: null },
       });
       if (!existing) throw new NotFoundError("Requisition form not found");
 
@@ -562,7 +581,7 @@ router.delete(
     try {
       const id = parseInt(String(req.params.id), 10);
       const existing = await prisma.requisitionForm.findFirst({
-        where: { id: parseInt(id, 10), deletedAt: null },
+        where: { id, deletedAt: null },
       });
       if (!existing) throw new NotFoundError("Requisition form not found");
 

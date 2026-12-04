@@ -303,13 +303,14 @@ export function UsersPage() {
           <Button variant="ghost" size="sm" asChild>
             {/* uuid URL when the record has one — numeric ids in links let a
                 directory be enumerated by editing the address bar. */}
-            <Link to={`/hr/users/${user.publicId ?? user.id}`}>
+            <Link to={`/hr/users/${user.publicId ?? user.id}`} title="Edit employee record">
               <Pencil className="h-3.5 w-3.5" />
             </Link>
           </Button>
           <Button
             variant="ghost"
             size="sm"
+            title="Manage roles"
             onClick={() => {
               setShowRoleDialog(user);
               // Default to the first role they do not already hold, so the
@@ -326,6 +327,7 @@ export function UsersPage() {
             variant="ghost"
             size="sm"
             className="text-destructive hover:text-destructive"
+            title="Delete user"
             onClick={() => setShowDeleteDialog(user)}
           >
             <Trash2 className="h-3.5 w-3.5" />

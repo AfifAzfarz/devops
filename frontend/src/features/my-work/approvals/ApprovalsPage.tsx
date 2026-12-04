@@ -67,7 +67,7 @@ const ageClasses = {
 } as const;
 
 export function ApprovalsPage() {
-  const { can, isSuperAdmin } = useAuth();
+  const { can, isSuperAdmin, user } = useAuth();
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState<ApprovalModule | 'all'>('all');
@@ -158,6 +158,18 @@ export function ApprovalsPage() {
       toast.error(err?.response?.data?.error || 'Could not request an amendment'),
   });
 
+  // Superadmins and auditors may want to know that their personal queue is
+  // empty only because the work was routed to someone else.
+  const { data: allPending } = useQuery({
+    queryKey: ['approvals', 'pending-all'],
+    queryFn: () =>
+      approvalsApi.list({ status: 'pending', module: 'all', scope: 'all', limit: 100 }),
+    enabled: canAudit && status === 'pending' && scope === 'mine',
+  });
+  const assignedElsewhere = (allPending?.data ?? []).filter(
+    (request) => request.approver?.id !== user?.id
+  ).length;
+
   const pendingTotal = useMemo(
     () => Object.values(byModule).reduce((sum, count) => sum + count, 0),
     [byModule]
@@ -192,6 +204,17 @@ export function ApprovalsPage() {
       sortable: true,
       skeletonClassName: 'h-8 w-8 rounded-full',
     },
+    ...(scope === 'all'
+      ? [
+          {
+            key: 'approver',
+            header: 'Assigned to',
+            accessor: (request: ApprovalRequest) => request.approver?.name ?? '—',
+            sortValue: (request: ApprovalRequest) => request.approver?.name ?? '',
+            sortable: true,
+          } as DataTableColumn<ApprovalRequest>,
+        ]
+      : []),
     {
       key: 'module',
       header: 'Module',
@@ -297,6 +320,19 @@ export function ApprovalsPage() {
           icon={ClipboardCheck}
         />
       </div>
+
+      {assignedElsewhere > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-500/40 bg-sky-500/5 px-3 py-2 text-sm">
+          <span className="text-sky-700 dark:text-sky-300">
+            {assignedElsewhere} pending{' '}
+            {assignedElsewhere === 1 ? 'approval is' : 'approvals are'} assigned to other
+            approvers — your queue only shows requests routed to you.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => setScope('all')}>
+            Show everyone
+          </Button>
+        </div>
+      )}
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as ApprovalModule | 'all')}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -464,6 +500,7 @@ export function ApprovalsPage() {
                 Reject
               </Button>
               <Button
+                className="bg-emerald-600 text-white hover:bg-emerald-700"
                 disabled={decideMutation.isPending}
                 onClick={() =>
                   decideMutation.mutate({ id: selected.id, action: 'approve', note: comment })

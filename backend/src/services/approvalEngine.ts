@@ -188,7 +188,7 @@ export async function createApprovalChain(
       ).toFixed(2)}`,
       requesterId: form.createdByUserId,
       approverId: first,
-      link: "/procurement/requisitions/manage",
+      link: "/approvals",
       metadata: { order: 1, policyId: match.policyId },
     });
   }
@@ -328,7 +328,7 @@ export async function processApprovalStep(
         ).toFixed(2)}`,
         requesterId: requisition.createdByUserId,
         approverId: next.approverId,
-        link: "/procurement/requisitions/manage",
+        link: "/approvals",
         metadata: { order: next.order },
       });
     }

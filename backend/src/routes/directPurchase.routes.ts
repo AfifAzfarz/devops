@@ -8,20 +8,35 @@ import { NotFoundError } from "../lib/errors.js";
 import { logActivity } from "../middleware/activity.js";
 import prisma from "../config/database.js";
 import { generateReferenceNumber } from "../lib/numberGenerator.js";
+import { openRequest, settleSubject } from "../services/approvalRequest.service.js";
+import { resolveModuleApprovers } from "../services/moduleApproval.service.js";
 
 const router = Router();
+
+const directPurchaseAttachmentSchema = z.object({
+  name: z.string().min(1),
+  url: z.string().min(1),
+  path: z.string().optional(),
+  size: z.number().optional(),
+  mimeType: z.string().optional(),
+  kind: z.enum(["quotation", "receipt", "other"]).optional(),
+});
 
 const createDirectPurchaseSchema = z.object({
   requisitionId: z.number().int().positive().optional().nullable(),
   vendorId: z.number().int().positive().optional().nullable(),
+  vendorName: z.string().max(255).optional().nullable(),
   projectId: z.number().int().positive().optional().nullable(),
   budgetItemId: z.number().int().positive().optional().nullable(),
+  division: z.string().max(100).optional().nullable(),
   description: z.string().min(1),
   amount: z.number().min(0),
   taxAmount: z.number().min(0).optional(),
   grandTotal: z.number().min(0).optional(),
   currency: z.string().optional(),
-  invoiceNumber: z.string().optional().nullable(),
+  invoiceNumber: z.string().max(100).optional().nullable(),
+  // Quotation and receipt/invoice scans, already uploaded via /api/upload.
+  attachments: z.array(directPurchaseAttachmentSchema).max(10).optional(),
 });
 
 const updateDirectPurchaseSchema = createDirectPurchaseSchema.partial();
@@ -43,6 +58,9 @@ router.get(
         where.OR = [
           { referenceNumber: { contains: search as string, mode: "insensitive" } },
           { description: { contains: search as string, mode: "insensitive" } },
+          { invoiceNumber: { contains: search as string, mode: "insensitive" } },
+          { vendorName: { contains: search as string, mode: "insensitive" } },
+          { vendor: { name: { contains: search as string, mode: "insensitive" } } },
         ];
       }
 
@@ -79,7 +97,7 @@ router.get(
   authenticate,
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const purchase = await prisma.directPurchase.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
         include: {
@@ -116,6 +134,8 @@ router.post(
           referenceNumber,
           requisitionId: req.body.requisitionId || null,
           vendorId: req.body.vendorId || null,
+          vendorName: req.body.vendorName || null,
+          division: req.body.division || null,
           projectId: req.body.projectId || null,
           budgetItemId: req.body.budgetItemId || null,
           description: req.body.description,
@@ -124,6 +144,7 @@ router.post(
           grandTotal: req.body.grandTotal || req.body.amount,
           currency: req.body.currency || "MYR",
           invoiceNumber: req.body.invoiceNumber || null,
+          metadata: req.body.attachments?.length ? { attachments: req.body.attachments } : undefined,
           requestedById: req.user!.id,
         },
         include: {
@@ -156,7 +177,7 @@ router.put(
   validate(updateDirectPurchaseSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const existing = await prisma.directPurchase.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });
@@ -170,6 +191,8 @@ router.put(
         where: { id: existing.id },
         data: {
           ...(req.body.vendorId !== undefined && { vendorId: req.body.vendorId }),
+          ...(req.body.vendorName !== undefined && { vendorName: req.body.vendorName }),
+          ...(req.body.division !== undefined && { division: req.body.division }),
           ...(req.body.projectId !== undefined && { projectId: req.body.projectId }),
           ...(req.body.budgetItemId !== undefined && { budgetItemId: req.body.budgetItemId }),
           ...(req.body.description !== undefined && { description: req.body.description }),
@@ -177,6 +200,12 @@ router.put(
           ...(req.body.taxAmount !== undefined && { taxAmount: req.body.taxAmount }),
           ...(req.body.grandTotal !== undefined && { grandTotal: req.body.grandTotal }),
           ...(req.body.invoiceNumber !== undefined && { invoiceNumber: req.body.invoiceNumber }),
+          ...(req.body.attachments !== undefined && {
+            metadata: {
+              ...((existing.metadata as any) ?? {}),
+              attachments: req.body.attachments,
+            },
+          }),
         },
       });
 
@@ -191,9 +220,10 @@ router.put(
 router.put(
   "/:id/submit",
   authenticate,
-  async (req: Request, res: Response) => {
+  requirePermission("procurement.po.manage"),
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const existing = await prisma.directPurchase.findFirst({
         where: { id, isActive: true, deletedAt: null },
       });
@@ -202,6 +232,28 @@ router.put(
       if (existing.status !== "draft") {
         return res.status(400).json({ error: `Cannot submit with status "${existing.status}"` });
       }
+
+      const requesterId = existing.requestedById ?? req.user!.id;
+      const chain = await resolveModuleApprovers({
+        module: "direct-purchase",
+        division: existing.division,
+        amount: Number(existing.grandTotal),
+        requesterId,
+      });
+
+      await openRequest({
+        module: "purchase-order",
+        subjectType: "DirectPurchase",
+        subjectId: id,
+        title: `Direct purchase ${existing.referenceNumber} — ${existing.currency} ${Number(
+          existing.grandTotal
+        ).toFixed(2)}`,
+        requesterId,
+        ...(chain && chain.length > 0
+          ? { approverId: chain[0], metadata: { chain, step: 0 } }
+          : { approvalPermission: "procurement.po.approve", metadata: {} }),
+        link: `/procurement/direct-purchases?open=${id}`,
+      });
 
       const updated = await prisma.directPurchase.update({
         where: { id },
@@ -219,10 +271,11 @@ router.put(
 router.put(
   "/:id/approve",
   authenticate,
-  requirePermission("procurement.po.manage"),
-  async (req: Request, res: Response) => {
+  requirePermission("procurement.po.approve"),
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
+      const user = (req as any).user;
       const existing = await prisma.directPurchase.findFirst({
         where: { id, isActive: true, deletedAt: null },
       });
@@ -232,10 +285,30 @@ router.put(
         return res.status(400).json({ error: `Cannot approve with status "${existing.status}"` });
       }
 
+      const pendingApproval = await prisma.approvalRequest.findFirst({
+        where: { subjectType: "DirectPurchase", subjectId: id, status: "pending" },
+        select: { approverId: true, metadata: true },
+      });
+      if (pendingApproval) {
+        const meta = (pendingApproval.metadata ?? {}) as { chain?: unknown; step?: unknown };
+        const chain = Array.isArray(meta.chain) ? meta.chain : [];
+        const step = Number(meta.step ?? 0);
+        if (chain.length > step + 1) {
+          return res.status(409).json({
+            error: "This document has a multi-step approval pipeline — approve it from Approvals.",
+          });
+        }
+        if (pendingApproval.approverId !== user.id) {
+          return res.status(403).json({ error: "This is waiting on another approver." });
+        }
+      }
+
       const updated = await prisma.directPurchase.update({
         where: { id },
         data: { status: "approved" },
       });
+
+      await settleSubject({ subjectType: "DirectPurchase", subjectId: id, status: "approved" });
 
       // Update budget utilization if linked
       if (existing.budgetItemId) {
@@ -259,7 +332,7 @@ router.delete(
   requirePermission("procurement.po.manage"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const existing = await prisma.directPurchase.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });

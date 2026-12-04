@@ -290,7 +290,7 @@ async function openBudgetLedger(id: number, actorId: number) {
         title,
         requesterId,
         approverId,
-        link: "/procurement/budget",
+        link: `/procurement/budget?open=${id}`,
         metadata: {
           budgetType: budget.budgetType,
           division: budget.division,

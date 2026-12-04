@@ -83,6 +83,7 @@ interface ApprovalPolicy {
   id: number;
   name: string;
   description: string | null;
+  module: string;
   budgetType: string | null;
   division: string | null;
   isActive: boolean;
@@ -207,6 +208,16 @@ function displayLabel(label: string): string {
 
 const emptyTiers: ApprovalTier[] = [{ minAmount: 0, maxAmount: 1000, requiredApprovals: 1 }];
 
+const POLICY_MODULES = [
+  { value: 'requisition', label: 'Requisition' },
+  { value: 'purchase-order', label: 'Purchase Order' },
+  { value: 'direct-purchase', label: 'Direct Purchase' },
+  { value: 'payment', label: 'Payment' },
+] as const;
+
+const moduleLabel = (value?: string | null) =>
+  POLICY_MODULES.find((item) => item.value === value)?.label ?? 'Requisition';
+
 export function ApprovalPoliciesTab() {
   const queryClient = useQueryClient();
   const [showDialog, setShowDialog] = useState(false);
@@ -268,7 +279,9 @@ export function ApprovalPoliciesTab() {
           </ol>
           <p className="text-xs text-muted-foreground">
             The matching policy&apos;s first tier that contains the amount decides how many of the
-            approvers, in order, must sign off.
+            approvers, in order, must sign off. The same policies also drive Purchase Order,
+            Direct Purchase and Payment approval chains — set <strong>Applies to</strong> on
+            each policy.
           </p>
         </div>
       </div>
@@ -373,6 +386,9 @@ function PolicyCard({
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-semibold leading-tight">{policy.name}</h3>
+              <Badge variant="outline" className="text-[10px] uppercase tracking-wide">
+                {moduleLabel(policy.module)}
+              </Badge>
               <span
                 className={cn(
                   'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium',
@@ -419,12 +435,14 @@ function PolicyCard({
                 Applies to
               </p>
               <div className="space-y-1.5">
-                <ScopeLine
-                  icon={Wallet}
-                  label="Budget type"
-                  value={policy.budgetType || 'Any budget type'}
-                  isAny={!policy.budgetType}
-                />
+                {policy.module === 'requisition' && (
+                  <ScopeLine
+                    icon={Wallet}
+                    label="Budget type"
+                    value={policy.budgetType || 'Any budget type'}
+                    isAny={!policy.budgetType}
+                  />
+                )}
                 <ScopeLine
                   icon={Building2}
                   label="Department"
@@ -543,6 +561,7 @@ function PolicyFormDialog({
 
   const [name, setName] = useState(policy?.name || '');
   const [description, setDescription] = useState(policy?.description || '');
+  const [module, setModule] = useState(policy?.module || 'requisition');
   const [budgetType, setBudgetType] = useState(policy?.budgetType || 'any');
   const [division, setDivision] = useState(policy?.division || 'any');
   const [tiers, setTiers] = useState<ApprovalTier[]>(
@@ -622,6 +641,7 @@ function PolicyFormDialog({
       const payload = {
         name,
         description: description.trim() || null,
+        module,
         budgetType: budgetType === 'any' ? null : budgetType,
         division: division === 'any' ? null : division,
         isActive: policy ? policy.isActive : true,
@@ -695,6 +715,21 @@ function PolicyFormDialog({
           />
         </div>
         <div className="space-y-2">
+          <Label className='dark:text-gray-400 text-gray-500'>Applies to *</Label>
+          <Select value={module} onValueChange={setModule}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {POLICY_MODULES.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className={module === 'requisition' ? 'space-y-2' : 'hidden space-y-2'}>
           <Label className='dark:text-gray-400 text-gray-500'>Budget Type</Label>
           <Select value={budgetType} onValueChange={setBudgetType}>
             <SelectTrigger>

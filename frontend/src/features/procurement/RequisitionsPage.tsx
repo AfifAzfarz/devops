@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';import {
   FileText,
   Plus,
@@ -64,6 +64,26 @@ export function RequisitionsPage() {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [editingItem, setEditingItem] = useState<RequisitionForm | null>(null);
   const [viewingItem, setViewingItem] = useState<RequisitionForm | null>(null);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openId = searchParams.get('open');
+  const { data: deepLinkedRequisition } = useQuery({
+    queryKey: ['requisition', 'open', openId],
+    queryFn: async () => {
+      const res = await apiClient.get(`/requisitions/${openId}`);
+      return res.data.data as RequisitionForm;
+    },
+    enabled: Boolean(openId),
+  });
+
+  // Notifications deep-link to `?open=<id>` — open that requisition's view.
+  useEffect(() => {
+    if (!deepLinkedRequisition) return;
+    setViewingItem(deepLinkedRequisition);
+    const next = new URLSearchParams(searchParams);
+    next.delete('open');
+    setSearchParams(next, { replace: true });
+  }, [deepLinkedRequisition, searchParams, setSearchParams]);
   const [deletingForm, setDeletingForm] = useState<RequisitionForm | null>(null);
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
 

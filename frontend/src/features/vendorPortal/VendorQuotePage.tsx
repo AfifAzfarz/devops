@@ -99,11 +99,28 @@ function PortalMessage({ title, text }: { title: string; text: string }) {
   );
 }
 
+function PortalHeader({ vendorName }: { vendorName: string }) {
+  return (
+    <header className="border-b border-gray-600 bg-background">
+      <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <div className="flex items-center gap-2">
+          <Building2 className="h-5 w-5 text-primary" />
+          <span className="text-sm font-semibold">Vendor Quotation Portal</span>
+        </div>
+        <Badge variant="outline">{vendorName}</Badge>
+      </div>
+    </header>
+  );
+}
+
 function QuoteForm({ token, data }: { token: string; data: VendorRfqPayload }) {
   const { rfq, vendor, existingQuote } = data;
   const closed = rfq.closingDate ? new Date(rfq.closingDate).getTime() < Date.now() : false;
   const awarded = existingQuote?.isAwarded ?? false;
   const disabled = closed || awarded;
+
+  /** Set after a successful submit; replaces the form with a receipt view. */
+  const [submitted, setSubmitted] = useState<{ quotedAmount: number } | null>(null);
 
   const existingPrices = new Map<number, number>(
     (existingQuote?.items ?? [])
@@ -153,7 +170,12 @@ function QuoteForm({ token, data }: { token: string; data: VendorRfqPayload }) {
         remarks: remarks || null,
         attachments,
       }),
-    onSuccess: () => toast.success('Quotation submitted'),
+    onSuccess: (result) => {
+      setSubmitted({
+        quotedAmount: Number(result?.data?.quotedAmount ?? total),
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
     onError: (error: any) =>
       toast.error(error?.response?.data?.error || 'Could not submit the quotation'),
   });
@@ -170,17 +192,72 @@ function QuoteForm({ token, data }: { token: string; data: VendorRfqPayload }) {
     submitMutation.mutate();
   };
 
+  // A submitted quotation gets its own receipt page — staying on the form with
+  // a toast made it look like nothing had been saved.
+  if (submitted) {
+    return (
+      <div className="min-h-screen bg-muted/30 pb-10">
+        <PortalHeader vendorName={vendor.name} />
+        <main className="mx-auto max-w-2xl px-4 pt-10 sm:px-6">
+          <Card>
+            <CardContent className="flex flex-col items-center py-12 text-center">
+              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-emerald-500/40">
+                <CheckCircle2 className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight">Quotation submitted</h1>
+              <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                Thank you, {vendor.name}. Your quotation for{' '}
+                <span className="font-medium text-foreground">{rfq.rfqNumber}</span> —{' '}
+                {rfq.title} has been received by the procurement team.
+              </p>
+
+              <dl className="mt-6 w-full max-w-sm divide-y divide-border rounded-md border text-sm dark:border-gray-700">
+                <div className="flex items-center justify-between px-4 py-2">
+                  <dt className="text-muted-foreground">RFQ</dt>
+                  <dd className="font-mono">{rfq.rfqNumber}</dd>
+                </div>
+                <div className="flex items-center justify-between px-4 py-2">
+                  <dt className="text-muted-foreground">Quotation total</dt>
+                  <dd className="font-semibold tabular-nums">
+                    {money(submitted.quotedAmount)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between px-4 py-2">
+                  <dt className="text-muted-foreground">Submitted</dt>
+                  <dd>{new Date().toLocaleString()}</dd>
+                </div>
+              </dl>
+
+              <p className="mt-5 max-w-md text-sm text-muted-foreground">
+                {closed
+                  ? 'The closing date has passed, so this quotation is final.'
+                  : 'You can still revise your quotation until the closing date.'}
+              </p>
+
+              {!disabled && (
+                <Button
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => setSubmitted(null)}
+                >
+                  Revise quotation
+                </Button>
+              )}
+
+              <p className="mt-6 max-w-md text-[11px] text-muted-foreground">
+                You may close this page. Keep the emailed link — it is your only access to
+                this quotation, and other vendors cannot see your prices.
+              </p>
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-muted/30 pb-10">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-primary" />
-            <span className="text-sm font-semibold">Vendor Quotation Portal</span>
-          </div>
-          <Badge variant="outline">{vendor.name}</Badge>
-        </div>
-      </header>
+      <PortalHeader vendorName={vendor.name} />
 
       <main className="mx-auto max-w-4xl space-y-4 px-4 pt-6 sm:px-6">
         <div>
@@ -222,7 +299,7 @@ function QuoteForm({ token, data }: { token: string; data: VendorRfqPayload }) {
             </p>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto rounded-lg border">
+            <div className="overflow-x-auto rounded-lg border border-gray-700">
               <Table>
                 <TableHeader>
                   <TableRow>

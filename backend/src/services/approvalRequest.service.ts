@@ -155,6 +155,47 @@ export async function decideRequest(params: {
 
   const status = action === "approve" ? "approved" : "rejected";
 
+  // Multi-approver pipelines (purchase orders, direct purchases, payments)
+  // carry their chain in metadata. Approving a non-final step settles this
+  // row, opens the next one for the next approver, and leaves the subject
+  // untouched — the document stays submitted until the final signature.
+  const pipeline = (request.metadata ?? {}) as {
+    chain?: unknown;
+    step?: unknown;
+  };
+  const chain = Array.isArray(pipeline.chain)
+    ? pipeline.chain.map(Number).filter((value) => Number.isFinite(value))
+    : [];
+  const step = Number(pipeline.step ?? 0);
+
+  if (action === "approve" && chain.length > step + 1) {
+    const nextApproverId = chain[step + 1];
+
+    await prisma.approvalRequest.update({
+      where: { id: requestId },
+      data: { status, comment: comment ?? null, decidedAt: new Date() },
+    });
+
+    await openRequest({
+      module: request.module,
+      subjectType: request.subjectType,
+      subjectId: request.subjectId,
+      title: request.title,
+      requesterId: request.requesterId,
+      approverId: nextApproverId,
+      link: subjectLink(request.module, request.subjectType, request.subjectId),
+      metadata: { ...(request.metadata as Record<string, unknown>), step: step + 1 },
+    });
+
+    return {
+      module: request.module,
+      subjectType: request.subjectType,
+      subjectId: request.subjectId,
+      status,
+      subjectStatus: "under_review",
+    };
+  }
+
   // The module decides first: if it refuses (status moved on, a step engine
   // says no), the ledger row stays pending and the caller gets the reason.
   const { subjectStatus } = await applyDecision({
@@ -196,7 +237,7 @@ export async function decideRequest(params: {
       status === "approved" ? "approval_approved" : "approval_rejected",
       title,
       body,
-      moduleLink(request.module)
+      subjectLink(request.module, request.subjectType, request.subjectId)
     );
   }
 
@@ -210,6 +251,28 @@ export async function decideRequest(params: {
 }
 
 /** Where a requester should land when told about a decision. */
+/**
+ * Where a notification about one record should open. The list pages are a poor
+ * landing spot when the record has its own view; each frontend page accepts the
+ * matching query parameter (`?open=`) or path id.
+ */
+function subjectLink(module: string, subjectType: string, subjectId: number): string {
+  switch (subjectType) {
+    case "RequisitionForm":
+      return `/procurement/requisitions?open=${subjectId}`;
+    case "PurchaseOrder":
+      return `/procurement/purchase-orders/${subjectId}`;
+    case "DirectPurchase":
+      return `/procurement/direct-purchases?open=${subjectId}`;
+    case "Payment":
+      return `/procurement/payments?open=${subjectId}`;
+    case "BudgetItem":
+      return `/procurement/budget?open=${subjectId}`;
+    default:
+      return moduleLink(module);
+  }
+}
+
 function moduleLink(module: string): string {
   switch (module) {
     case "timesheet":
@@ -443,6 +506,30 @@ async function applyDecision(params: {
           ? { status: "approved", approvedById: approverId, approvedAt: new Date() }
           : { status: "rejected" },
       });
+      return { subjectStatus: approved ? "approved" : "rejected" };
+    }
+
+    case "DirectPurchase": {
+      const purchase = await prisma.directPurchase.findFirst({
+        where: { id: subjectId, deletedAt: null },
+      });
+      if (!purchase) throw new NotFoundError("Direct purchase not found");
+      if (purchase.status !== "submitted") {
+        throw new AppError(409, `This direct purchase is already ${purchase.status}`);
+      }
+
+      await prisma.directPurchase.update({
+        where: { id: subjectId },
+        data: { status: approved ? "approved" : "rejected" },
+      });
+
+      if (approved && purchase.budgetItemId) {
+        await prisma.budgetItem.update({
+          where: { id: purchase.budgetItemId },
+          data: { utilizedBudget: { increment: purchase.grandTotal || purchase.amount } },
+        });
+      }
+
       return { subjectStatus: approved ? "approved" : "rejected" };
     }
 

@@ -12,6 +12,7 @@ import { Eye, Send, Trash2, Check } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useReferenceData, toSelectOptions } from '@/hooks/useReferenceData';
 import { Can } from '@/components/Can';
+import { formatMYR } from '@/lib/format';
 import toast from '@/lib/toast';
 
 interface PurchaseOrder {
@@ -23,9 +24,34 @@ interface PurchaseOrder {
   grandTotal: number;
   currency: string;
   vendor: { id: number; name: string };
-  items: { id: number; description: string; qty: number; unitPrice: number }[];
-  requisition?: { id: number; division?: string };
+  items: { id: number; description: string; qty: number; unitPrice: number; receivedQty: number }[];
+  payments?: { id: number; status: string; totalPaid?: number; amount?: number }[];
+  requisition?: { id: number; division?: string; referenceNumber?: string | null };
   project?: { id: number; name: string };
+}
+
+function ProgressRow({
+  label,
+  value,
+  percent,
+  tone,
+}: {
+  label: string;
+  value: string;
+  percent: number;
+  tone: string;
+}) {
+  return (
+    <div className="space-y-0.5">
+      <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+        <span>{label}</span>
+        <span className="tabular-nums">{value}</span>
+      </div>
+      <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+        <div className={`h-full rounded-full ${tone}`} style={{ width: `${percent}%` }} />
+      </div>
+    </div>
+  );
 }
 
 export function PurchaseOrderListPage() {
@@ -55,6 +81,7 @@ export function PurchaseOrderListPage() {
       queryClient.invalidateQueries({ queryKey: ['purchaseOrders'] });
       toast.success('PO submitted for approval');
     },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Could not submit the PO'),
   });
 
   const approveMutation = useMutation({
@@ -63,6 +90,7 @@ export function PurchaseOrderListPage() {
       queryClient.invalidateQueries({ queryKey: ['purchaseOrders'] });
       toast.success('PO approved');
     },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Could not approve the PO'),
   });
 
   const cancelMutation = useMutation({
@@ -71,47 +99,86 @@ export function PurchaseOrderListPage() {
       queryClient.invalidateQueries({ queryKey: ['purchaseOrders'] });
       toast.success('PO cancelled');
     },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Could not cancel the PO'),
   });
+
+  const paidAmount = (po: PurchaseOrder) =>
+    (po.payments ?? [])
+      .filter((payment) => payment.status === 'paid')
+      .reduce((sum, payment) => sum + Number(payment.totalPaid ?? payment.amount ?? 0), 0);
+
+  const receivedPercent = (po: PurchaseOrder) => {
+    const ordered = po.items.reduce((sum, item) => sum + item.qty, 0);
+    const received = po.items.reduce((sum, item) => sum + item.receivedQty, 0);
+    return ordered > 0 ? Math.min(100, Math.round((received / ordered) * 100)) : 0;
+  };
 
   const columns: DataTableColumn<PurchaseOrder>[] = [
     {
       key: 'poNumber',
-      header: 'PO Number',
-      accessor: (po) => <span className="font-mono font-medium">{po.poNumber}</span>,
+      header: 'Purchase order',
+      accessor: (po) => (
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-sm font-medium">{po.poNumber}</span>
+            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+              {po.type.toUpperCase()}
+            </Badge>
+          </div>
+          <p className="truncate text-sm">{po.vendor?.name || '—'}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {po.project?.name ||
+              (po.requisition?.referenceNumber
+                ? `Requisition ${po.requisition.referenceNumber}`
+                : po.requisition
+                  ? `Requisition #${po.requisition.id}`
+                  : 'No project')}
+            {' · '}
+            {po.items.length} item{po.items.length === 1 ? '' : 's'}
+          </p>
+        </div>
+      ),
       sortValue: (po) => po.poNumber,
       sortable: true,
-    },
-    {
-      key: 'type',
-      header: 'Type',
-      accessor: (po) => <Badge variant="outline">{po.type.toUpperCase()}</Badge>,
-      sortValue: (po) => po.type,
-      sortable: true,
-    },
-    {
-      key: 'vendor',
-      header: 'Vendor',
-      accessor: (po) => po.vendor?.name || '-',
-      sortValue: (po) => po.vendor?.name ?? '',
-      sortable: true,
-    },
-    {
-      key: 'items',
-      header: 'Items',
-      accessor: (po) => po.items.length,
-      sortable: true,
+      className: 'min-w-[260px]',
+      headerClassName: 'min-w-[260px]',
     },
     {
       key: 'grandTotal',
       header: 'Grand Total',
-      accessor: (po) => `${po.currency} ${po.grandTotal.toLocaleString()}`,
-      sortValue: (po) => po.grandTotal,
+      accessor: (po) => (
+        <span className="tabular-nums font-medium">{formatMYR(Number(po.grandTotal))}</span>
+      ),
+      sortValue: (po) => Number(po.grandTotal),
       sortable: true,
     },
     {
-      key: 'project',
-      header: 'Project',
-      accessor: (po) => po.project?.name || <span className="text-muted-foreground">-</span>,
+      key: 'progress',
+      header: 'Paid / received',
+      accessor: (po) => {
+        const total = Number(po.grandTotal) || 0;
+        const paid = paidAmount(po);
+        const paidPercent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+        const received = receivedPercent(po);
+        return (
+          <div className="w-36 space-y-1.5">
+            <ProgressRow
+              label="Paid"
+              value={`${paidPercent}%`}
+              percent={paidPercent}
+              tone="bg-emerald-500"
+            />
+            <ProgressRow
+              label="Received"
+              value={`${received}%`}
+              percent={received}
+              tone="bg-sky-500"
+            />
+          </div>
+        );
+      },
+      sortValue: (po) => receivedPercent(po),
+      sortable: true,
     },
     {
       key: 'status',
@@ -123,23 +190,44 @@ export function PurchaseOrderListPage() {
     {
       key: 'actions',
       header: 'Actions',
+      align: 'right',
       render: (po) => (
-        <div className="flex gap-1">
-          <Button variant="ghost" size="sm" onClick={() => navigate(`/purchase-orders/${po.id}`)}>
+        <div className="flex justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            title="View purchase order"
+            onClick={() => navigate(`/procurement/purchase-orders/${po.id}`)}
+          >
             <Eye className="h-4 w-4" />
           </Button>
           {po.status === 'draft' && can('procurement.po.manage') && (
-            <Button variant="ghost" size="sm" onClick={() => submitMutation.mutate(po.id)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Submit for approval"
+              onClick={() => submitMutation.mutate(po.id)}
+            >
               <Send className="h-4 w-4" />
             </Button>
           )}
           {po.status === 'submitted' && can('procurement.po.approve') && (
-            <Button variant="ghost" size="sm" onClick={() => approveMutation.mutate(po.id)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Approve purchase order"
+              onClick={() => approveMutation.mutate(po.id)}
+            >
               <Check className="h-4 w-4" />
             </Button>
           )}
           {['draft', 'submitted'].includes(po.status) && can('procurement.po.manage') && (
-            <Button variant="ghost" size="sm" onClick={() => cancelMutation.mutate(po.id)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Cancel purchase order"
+              onClick={() => cancelMutation.mutate(po.id)}
+            >
               <Trash2 className="h-4 w-4 text-destructive" />
             </Button>
           )}

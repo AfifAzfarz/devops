@@ -37,6 +37,7 @@ import apiClient from '@/api/client';
 import { profileApi } from '@/api/profile';
 import { MicrosoftIntegration } from '@/components/settings/MicrosoftIntegration';
 import { playNotificationChime } from '@/shared/lib/notificationSound';
+import { useNotifications } from '@/shared/notifications/NotificationProvider';
 import { cn, formatDate } from '@/lib/utils';
 import toast from '@/lib/toast';
 import * as notificationsApi from '@/api/notifications';
@@ -210,6 +211,8 @@ export function SettingsPage() {
         // Backend unavailable, keep localStorage settings
       });
   }, []);
+
+  const { previewNotification } = useNotifications();
 
   const updateNotification = (key: keyof SettingsData['notifications'], value: boolean) => {
     setSettings((prev) => ({
@@ -550,6 +553,19 @@ export function SettingsPage() {
                   />
                 </div>
               ))}
+
+              <div className="flex items-center justify-between rounded-md border border-dashed p-3 dark:border-gray-600">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium">Preview a notification</p>
+                  <p className="text-xs text-muted-foreground">
+                    Shows the bottom-right popup (and the chime, if enabled)
+                  </p>
+                </div>
+                <Button variant="outline" size="sm" onClick={previewNotification}>
+                  <Bell className="mr-2 h-4 w-4" />
+                  Preview
+                </Button>
+              </div>
 
               {/* Sound is synthesised in the browser, so this is the only way
                   to know it works without waiting for a real event. */}

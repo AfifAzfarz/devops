@@ -53,7 +53,7 @@ const TABLES = [
   "sslCertificate", "deployment", "incident", "changeManagement",
   "backupJob", "disasterRecoveryPlan", "securityFinding",
   "requisitionForm", "requisitionItem", "requisitionApproval",
-  "requestForQuotation", "rfqItem", "quotation", "quotationItem",
+  "requestForQuotation", "rfqItem", "quotation", "quotationItem", "rfqInvitation",
   "purchaseOrder", "purchaseOrderItem", "directPurchase",
   "goodsReceipt", "goodsReceiptItem", "payment", "paymentAttachment", "asset",
   "helpdeskTicket", "helpdeskComment", "helpdeskAttachment", "helpdeskPortalSession",

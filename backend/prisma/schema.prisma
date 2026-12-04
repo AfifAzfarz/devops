@@ -2074,6 +2074,12 @@ model Vendor {
   bankAccountNo  String?   @map("bank_account_no")
   taxId          String?   @map("tax_id")
   category       String?
+  /// Free-form profile: what the company actually supplies (multi-select).
+  businessNatures String[] @default([]) @map("business_natures")
+  companyType    String?   @map("company_type")
+  website        String?
+  paymentTerms   String?   @map("payment_terms")
+  notes          String?   @db.Text
   rating         Int?
   isActive       Boolean   @default(true) @map("is_active")
   metadata       Json?
@@ -2101,6 +2107,8 @@ model ApprovalPolicy {
   id          Int       @id @default(autoincrement())
   name        String
   description String?
+  /// Which procurement document this pipeline governs.
+  module      String    @default("requisition")
   budgetType  String?   @map("budget_type")
   division    String?
   isActive    Boolean   @default(true) @map("is_active")
@@ -2111,6 +2119,7 @@ model ApprovalPolicy {
   tiers       ApprovalPolicyTier[]
   assignments ApprovalAssignment[]
 
+  @@index([module])
   @@index([budgetType])
   @@index([division])
   @@map("approval_policies")
@@ -2343,6 +2352,8 @@ model PurchaseOrderItem {
   id          Int      @id @default(autoincrement())
   poId        Int      @map("po_id")
   description String
+  /// Item remark/specification carried from the requisition or the RFQ line.
+  remark      String?
   qty         Int      @default(1)
   unitPrice   Decimal  @default(0) @map("unit_price") @db.Decimal(12, 2)
   uom         String?
@@ -2367,8 +2378,12 @@ model DirectPurchase {
   referenceNumber String    @unique @map("reference_number")
   requisitionId   Int?      @map("requisition_id")
   vendorId        Int?      @map("vendor_id")
+  /// Free-text vendor for one-off purchases with no registry record.
+  vendorName      String?   @map("vendor_name")
   projectId       Int?      @map("project_id")
   budgetItemId    Int?      @map("budget_item_id")
+  /// Requesting department (departments.code, as in requisitions).
+  division        String?
   description     String
   amount          Decimal   @db.Decimal(12, 2)
   taxAmount       Decimal   @default(0) @map("tax_amount") @db.Decimal(12, 2)
@@ -2499,7 +2514,8 @@ model Payment {
   referenceNumber  String    @unique @map("reference_number")
   purchaseOrderId  Int?      @map("purchase_order_id")
   directPurchaseId Int?      @map("direct_purchase_id")
-  vendorId         Int       @map("vendor_id")
+  /// Optional: a direct purchase may be paid to a one-off (unregistered) vendor.
+  vendorId         Int?      @map("vendor_id")
   amount           Decimal   @db.Decimal(12, 2)
   taxAmount        Decimal   @default(0) @map("tax_amount") @db.Decimal(12, 2)
   totalPaid        Decimal   @default(0) @map("total_paid") @db.Decimal(12, 2)
@@ -2524,7 +2540,7 @@ model Payment {
 
   purchaseOrder  PurchaseOrder?      @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
   directPurchase DirectPurchase?     @relation(fields: [directPurchaseId], references: [id], onDelete: SetNull)
-  vendor         Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  vendor         Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   approvedBy     User?               @relation("PaymentApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
   paidBy         User?               @relation("PaymentPaidBy", fields: [paidById], references: [id], onDelete: SetNull)
   attachments    PaymentAttachment[]

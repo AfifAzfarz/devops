@@ -4,7 +4,7 @@ import { authenticate } from "../middleware/auth.js";
 import { requirePermission } from "../middleware/rbac.js";
 import { validate } from "../middleware/validate.js";
 import { RequestWithUser } from "../types/index.js";
-import { NotFoundError } from "../lib/errors.js";
+import { AppError, NotFoundError } from "../lib/errors.js";
 import { logActivity } from "../middleware/activity.js";
 import prisma from "../config/database.js";
 import { generateReferenceNumber } from "../lib/numberGenerator.js";
@@ -26,6 +26,8 @@ const createGrSchema = z.object({
   receivedDate: z.string().optional(),
   inspectionNotes: z.string().optional().nullable(),
   inspectedBy: z.string().optional().nullable(),
+  /// Also register every accepted unit in the company asset register.
+  createAssets: z.boolean().optional(),
   items: z.array(grItemSchema).min(1, "At least one item is required"),
 });
 
@@ -84,7 +86,7 @@ router.get(
   authenticate,
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const receipt = await prisma.goodsReceipt.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
         include: {
@@ -116,15 +118,52 @@ router.post(
   validate(createGrSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { items, ...data } = req.body;
+      const { items, createAssets: wantsAssets, ...data } = req.body;
       const grnNumber = await generateReferenceNumber("grn");
 
+      // Asset numbers are generated before the main transaction so the
+      // numbering generator's own transaction never nests inside this one.
+      const acceptedUnits: number = items.reduce(
+        (sum: number, item: any) => sum + (Number(item.acceptedQty) || 0),
+        0
+      );
+      const registerAssets = Boolean(wantsAssets) && acceptedUnits > 0;
+      const assetNumbers: string[] = [];
+      if (registerAssets) {
+        for (let index = 0; index < acceptedUnits; index += 1) {
+          assetNumbers.push(await generateReferenceNumber("asset"));
+        }
+      }
+
       const receipt = await prisma.$transaction(async (tx) => {
+        const purchaseOrder = await tx.purchaseOrder.findFirst({
+          where: { id: data.purchaseOrderId, deletedAt: null },
+          select: { id: true, vendorId: true, projectId: true },
+        });
+        if (!purchaseOrder) throw new NotFoundError("Purchase order not found");
+
+        // Receiving can never exceed what is still outstanding on each line.
+        const poItems = await tx.purchaseOrderItem.findMany({
+          where: { poId: purchaseOrder.id, isActive: true },
+        });
+        for (const item of items) {
+          const line = poItems.find((poItem) => poItem.id === item.poItemId);
+          if (!line) throw new NotFoundError("A received line does not belong to this purchase order");
+          const outstanding = line.qty - line.receivedQty;
+          if (item.receivedQty > outstanding) {
+            throw new AppError(
+              400,
+              `Received quantity for "${line.description}" exceeds the outstanding ${outstanding}`
+            );
+          }
+        }
+
         // Create GRN
         const gr = await tx.goodsReceipt.create({
           data: {
             grnNumber,
             purchaseOrderId: data.purchaseOrderId,
+            vendorId: purchaseOrder.vendorId,
             receivedDate: data.receivedDate ? new Date(data.receivedDate) : new Date(),
             status: "pending",
             inspectionNotes: data.inspectionNotes || null,
@@ -163,17 +202,18 @@ router.post(
         if (anyPartial && !anyRejected) grnStatus = "partial";
         if (!allAccepted && !anyRejected && !anyPartial) grnStatus = "inspected";
 
-        await tx.goodsReceipt.update({
+        const updatedReceipt = await tx.goodsReceipt.update({
           where: { id: gr.id },
           data: { status: grnStatus },
+          include: { items: true },
         });
 
-        // Update PO received status
-        const poItems = await tx.purchaseOrderItem.findMany({
+        // Update PO received status (re-read so the increments above count).
+        const updatedPoItems = await tx.purchaseOrderItem.findMany({
           where: { poId: data.purchaseOrderId, isActive: true },
         });
-        const poFullyReceived = poItems.every((pi) => pi.receivedQty >= pi.qty);
-        const poPartiallyReceived = poItems.some((pi) => pi.receivedQty > 0);
+        const poFullyReceived = updatedPoItems.every((pi) => pi.receivedQty >= pi.qty);
+        const poPartiallyReceived = updatedPoItems.some((pi) => pi.receivedQty > 0);
 
         if (poFullyReceived) {
           await tx.purchaseOrder.update({
@@ -187,7 +227,47 @@ router.post(
           });
         }
 
-        return gr;
+        // Register accepted units as company assets when requested. One asset
+        // row per unit keeps each item individually traceable.
+        if (registerAssets) {
+          const grItems = await tx.goodsReceiptItem.findMany({
+            where: { grnId: gr.id },
+            orderBy: { id: "asc" },
+          });
+          const priceByPoItem = new Map(poItems.map((line) => [line.id, line.unitPrice]));
+          const purchaseDate = data.receivedDate ? new Date(data.receivedDate) : new Date();
+
+          const assets = grItems.flatMap((grItem) => {
+            const accepted = Number(grItem.acceptedQty) || 0;
+            if (accepted <= 0) return [];
+            const unitPrice = priceByPoItem.get(grItem.poItemId) ?? 0;
+            return Array.from({ length: accepted }, (_, index) => ({
+              assetNumber: assetNumbers.shift() ?? `ASSET-${Date.now()}-${index}`,
+              name:
+                accepted > 1
+                  ? `${grItem.description} (${index + 1}/${accepted})`
+                  : grItem.description,
+              description: `Received under ${grnNumber}`,
+              poId: purchaseOrder.id,
+              grnId: gr.id,
+              poItemId: grItem.poItemId,
+              goodsReceiptItemId: grItem.id,
+              projectId: purchaseOrder.projectId,
+              status: "active",
+              purchasePrice: unitPrice,
+              currentValue: unitPrice,
+              purchaseDate,
+            }));
+          });
+
+          if (assets.length > 0) {
+            await tx.asset.createMany({ data: assets });
+          }
+        }
+
+        // Return the updated row so the response carries the computed status,
+        // not the initial "pending".
+        return updatedReceipt;
       });
 
       await logActivity({
@@ -211,9 +291,9 @@ router.put(
   "/:id/inspect",
   authenticate,
   requirePermission("procurement.grn.manage"),
-  async (req: Request, res: Response) => {
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const existing = await prisma.goodsReceipt.findFirst({
         where: { id, isActive: true, deletedAt: null },
       });
@@ -249,7 +329,7 @@ router.delete(
   requirePermission("procurement.grn.manage"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const existing = await prisma.goodsReceipt.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });

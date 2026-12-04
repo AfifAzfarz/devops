@@ -9,7 +9,12 @@ import { AppError, NotFoundError } from "../lib/errors.js";
 import { logActivity } from "../middleware/activity.js";
 import prisma from "../config/database.js";
 import { generateReferenceNumber } from "../lib/numberGenerator.js";
-import { sendEmail, rfqInvitationEmail } from "../services/email.service.js";
+import {
+  sendEmail,
+  rfqInvitationEmail,
+  rfqAwardedEmail,
+  rfqNotSelectedEmail,
+} from "../services/email.service.js";
 
 const router = Router();
 
@@ -53,7 +58,10 @@ const submitQuotationSchema = z.object({
 });
 
 const sendRfqSchema = z.object({
-  vendorIds: z.array(z.number().int().positive()).min(1, "Select at least one vendor"),
+  // A competitive RFQ needs a field: fewer than two recipients is not a tender.
+  vendorIds: z
+    .array(z.number().int().positive())
+    .min(2, "Select at least two vendors"),
 });
 
 const INVITATION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -66,13 +74,18 @@ function generateToken(): string {
   return crypto.randomBytes(32).toString("base64url");
 }
 
+/** Public SPA origin used in emails and copied links. */
+function appBaseUrl(): string {
+  return process.env.FRONTEND_URL || process.env.APP_URL || "http://localhost:5173";
+}
+
 // GET /api/rfq - List RFQs
 router.get(
   "/",
   authenticate,
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { status, search, type, page = "1", limit = "50" } = req.query;
+      const { status, search, type, unpurchased, page = "1", limit = "50" } = req.query;
       const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
       const limitNum = Math.min(100, Math.max(1, parseInt(limit as string, 10) || 50));
       const skip = (pageNum - 1) * limitNum;
@@ -80,6 +93,18 @@ router.get(
       const where: any = { isActive: true, deletedAt: null };
       if (status) where.status = status;
       if (type) where.type = type;
+      // PO-eligible only: an awarded quotation that no purchase order points at
+      // yet. quotationId is unique, so a soft-deleted PO still counts as taken.
+      if (unpurchased === "true") {
+        where.quotations = {
+          some: {
+            isAwarded: true,
+            isActive: true,
+            deletedAt: null,
+            purchaseOrder: { is: null },
+          },
+        };
+      }
       if (search) {
         where.OR = [
           { title: { contains: search as string, mode: "insensitive" } },
@@ -94,7 +119,17 @@ router.get(
           include: {
             requisition: { select: { id: true, division: true, totalEstimatedCost: true } },
             items: { where: { isActive: true } },
-            quotations: { where: { isActive: true, deletedAt: null }, select: { id: true, vendorId: true, quotedAmount: true, status: true, isAwarded: true } },
+            quotations: {
+              where: { isActive: true, deletedAt: null },
+              select: {
+                id: true,
+                vendorId: true,
+                quotedAmount: true,
+                status: true,
+                isAwarded: true,
+                vendor: { select: { id: true, name: true } },
+              },
+            },
           },
           orderBy: { createdAt: "desc" },
           skip,
@@ -173,6 +208,31 @@ router.post(
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
       const { items, ...data } = req.body;
+
+      // A requisition can feed at most one live RFQ, and only once approved.
+      // The list form filters this client-side; enforce it here too so an API
+      // caller cannot link a draft or create a second RFQ by accident.
+      if (data.requisitionId) {
+        const requisition = await prisma.requisitionForm.findFirst({
+          where: { id: data.requisitionId, isActive: true, deletedAt: null },
+          select: { id: true, status: true },
+        });
+        if (!requisition) throw new NotFoundError("Requisition not found");
+        if (requisition.status !== "approved") {
+          throw new AppError(400, "Only approved requisitions can be quoted");
+        }
+        const linked = await prisma.requestForQuotation.findFirst({
+          where: { requisitionId: data.requisitionId, isActive: true, deletedAt: null },
+          select: { id: true, rfqNumber: true },
+        });
+        if (linked) {
+          throw new AppError(
+            409,
+            `An RFQ already exists for this requisition (${linked.rfqNumber})`
+          );
+        }
+      }
+
       const rfqNumber = await generateReferenceNumber("rfq");
 
       const rfq = await prisma.requestForQuotation.create({
@@ -304,6 +364,17 @@ router.put(
         }
       }
 
+      // Validate the real recipient list before creating invitations or sending
+      // any mail: two selected vendors where one has no email still means the
+      // RFQ reached only one company.
+      const emailRecipients = vendors.filter((vendor) => vendor.email);
+      if (emailRecipients.length < 2) {
+        throw new AppError(
+          400,
+          "Select at least two active vendors with an email address before sending the RFQ."
+        );
+      }
+
       // The link stays valid until the RFQ closes, or 14 days if no closing
       // date was set. Re-sending rotates the token (old links stop working).
       const expiresAt =
@@ -315,10 +386,7 @@ router.put(
       // derived from the request Host/Origin: the link goes out in an email
       // under the company's name, so it must come from trusted config, not a
       // client-supplied header.
-      const base =
-        process.env.FRONTEND_URL ||
-        process.env.APP_URL ||
-        "http://localhost:5173";
+      const base = appBaseUrl();
 
       const invitations: {
         invitationId: number;
@@ -414,6 +482,158 @@ router.put(
   }
 );
 
+// POST /api/rfq/:id/invitations/:invitationId/link - Issue a fresh vendor link
+router.post(
+  "/:id/invitations/:invitationId/link",
+  authenticate,
+  requirePermission("procurement.rfq.manage"),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const rfqId = parseInt(String(req.params.id), 10);
+      const invitationId = parseInt(String(req.params.invitationId), 10);
+      if (!Number.isInteger(rfqId) || !Number.isInteger(invitationId)) {
+        throw new AppError(400, "Invalid RFQ or invitation id");
+      }
+
+      const rfq = await prisma.requestForQuotation.findFirst({
+        where: { id: rfqId, isActive: true, deletedAt: null },
+        select: { id: true, status: true },
+      });
+      if (!rfq) throw new NotFoundError("RFQ not found");
+      if (["awarded", "cancelled"].includes(rfq.status)) {
+        throw new AppError(409, "This RFQ is closed and can no longer be quoted.");
+      }
+
+      const invitation = await prisma.rfqInvitation.findFirst({
+        where: { id: invitationId, rfqId },
+        include: { vendor: { select: { name: true } } },
+      });
+      if (!invitation) throw new NotFoundError("Invitation not found");
+      if (invitation.expiresAt.getTime() <= Date.now()) {
+        throw new AppError(410, "This invitation has expired. Send the RFQ again to reissue links.");
+      }
+
+      // The raw token is never stored, only its hash. Copying therefore mints
+      // a new token; the previously emailed link stops working. The response
+      // says so, and the UI repeats the warning before copying.
+      const token = generateToken();
+      await prisma.rfqInvitation.update({
+        where: { id: invitation.id },
+        data: { tokenHash: hashToken(token) },
+      });
+
+      res.json({
+        success: true,
+        data: {
+          link: `${appBaseUrl()}/portal/rfq/${token}`,
+          expiresAt: invitation.expiresAt,
+          vendorName: invitation.vendor.name,
+        },
+        message: "A fresh link was issued. The previous link no longer works.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/rfq/:id/unaward - Reverse an award decision
+router.post(
+  "/:id/unaward",
+  authenticate,
+  requirePermission("procurement.rfq.manage"),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const id = parseInt(String(req.params.id), 10);
+      if (!Number.isInteger(id)) throw new AppError(400, "Invalid RFQ id");
+
+      const rfq = await prisma.requestForQuotation.findFirst({
+        where: { id, isActive: true, deletedAt: null },
+        include: {
+          quotations: { where: { isActive: true, deletedAt: null } },
+        },
+      });
+      if (!rfq) throw new NotFoundError("RFQ not found");
+      if (rfq.status !== "awarded") {
+        throw new AppError(409, "Only an awarded RFQ can be un-awarded.");
+      }
+
+      const awarded = rfq.quotations.find((quotation) => quotation.isAwarded);
+      if (!awarded) throw new AppError(409, "This RFQ has no awarded quotation.");
+
+      // A PO is bound to the winning quotation; reversing the award while one
+      // exists would leave the order pointing at a non-winning quote.
+      const po = await prisma.purchaseOrder.findFirst({
+        where: { quotationId: awarded.id },
+        select: { poNumber: true },
+      });
+      if (po) {
+        throw new AppError(
+          409,
+          `Purchase order ${po.poNumber} already exists for the winning quotation. Cancel it first.`
+        );
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.quotation.update({
+          where: { id: awarded.id },
+          data: { isAwarded: false, status: "submitted" },
+        });
+        await tx.requestForQuotation.update({
+          where: { id },
+          data: { status: "receiving" },
+        });
+
+        // Put invitation outcomes back to their pre-award state: quoted vendors
+        // become `submitted` again, declined non-quoters return to sent/viewed.
+        await tx.rfqInvitation.updateMany({
+          where: { rfqId: id, status: "awarded", submittedAt: { not: null } },
+          data: { status: "submitted" },
+        });
+        await tx.rfqInvitation.updateMany({
+          where: { rfqId: id, status: "not_selected", submittedAt: { not: null } },
+          data: { status: "submitted" },
+        });
+        await tx.rfqInvitation.updateMany({
+          where: {
+            rfqId: id,
+            status: "not_selected",
+            submittedAt: null,
+            viewedAt: { not: null },
+          },
+          data: { status: "viewed" },
+        });
+        await tx.rfqInvitation.updateMany({
+          where: {
+            rfqId: id,
+            status: "not_selected",
+            submittedAt: null,
+            viewedAt: null,
+          },
+          data: { status: "sent" },
+        });
+      });
+
+      await logActivity({
+        description: `Award reversed for RFQ ${rfq.rfqNumber}`,
+        subjectType: "RequestForQuotation",
+        subjectId: id,
+        event: "updated",
+        causerId: req.user!.id,
+        properties: { quotationId: awarded.id },
+      });
+
+      res.json({
+        success: true,
+        data: { rfqId: id, quotationId: awarded.id },
+        message: "Award reversed. Vendors were not emailed.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // POST /api/rfq/:id/quotations - Submit a vendor quotation
 router.post(
   "/:id/quotations",
@@ -467,39 +687,127 @@ router.put(
   "/:rfqId/quotations/:quoteId/award",
   authenticate,
   requirePermission("procurement.rfq.manage"),
-  async (req: RequestWithUser, res: Response) => {
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const rfqId = String(req.params.rfqId);
-      const quoteId = String(req.params.quoteId);
+      const rfqId = parseInt(String(req.params.rfqId), 10);
+      const quoteId = parseInt(String(req.params.quoteId), 10);
+      if (!Number.isInteger(rfqId) || !Number.isInteger(quoteId)) {
+        throw new AppError(400, "Invalid RFQ or quotation id");
+      }
 
-      const quotation = await prisma.quotation.findFirst({
-        where: { id: parseInt(quoteId, 10), rfqId: parseInt(rfqId, 10), isActive: true, deletedAt: null },
+      const rfq = await prisma.requestForQuotation.findFirst({
+        where: { id: rfqId, isActive: true, deletedAt: null },
+        include: {
+          quotations: {
+            where: { isActive: true, deletedAt: null },
+            include: {
+              vendor: { select: { id: true, name: true, contactPerson: true, email: true } },
+            },
+          },
+        },
       });
-      if (!quotation) return res.status(404).json({ error: "Quotation not found" });
+      if (!rfq) throw new NotFoundError("RFQ not found");
+
+      // Award is a one-time decision. Re-awarding would email every vendor a
+      // second time and contradict the "purchase order follows" promise, so a
+      // corrected award has to go through a fresh RFQ.
+      if (rfq.status === "awarded") {
+        throw new AppError(409, "This RFQ has already been awarded.");
+      }
+
+      const quotation = rfq.quotations.find((quote) => quote.id === quoteId);
+      if (!quotation) throw new NotFoundError("Quotation not found");
 
       await prisma.$transaction(async (tx) => {
-        // Reset all quotations for this RFQ
+        // Reset all quotations for this RFQ, then award the selected one.
         await tx.quotation.updateMany({
-          where: { rfqId: parseInt(rfqId, 10), isActive: true, deletedAt: null },
+          where: { rfqId, isActive: true, deletedAt: null },
           data: { isAwarded: false, status: "submitted" },
         });
-
-        // Award the selected quotation
         await tx.quotation.update({
           where: { id: quotation.id },
           data: { isAwarded: true, status: "awarded" },
         });
-
-        // Update RFQ status
         await tx.requestForQuotation.update({
-          where: { id: parseInt(rfqId, 10) },
+          where: { id: rfqId },
+          data: { status: "awarded" },
+        });
+
+        // Invitation status is the vendor-facing outcome shown on the RFQ.
+        await tx.rfqInvitation.updateMany({
+          where: { rfqId },
+          data: { status: "not_selected" },
+        });
+        await tx.rfqInvitation.updateMany({
+          where: { rfqId, vendorId: quotation.vendorId },
           data: { status: "awarded" },
         });
       });
 
-      res.json({ success: true, message: "Quotation awarded" });
+      // Notify the winner and every other vendor who actually submitted a
+      // quotation. Invited vendors who never quoted are not thanked for a
+      // submission they did not make. Mail failures never fail the award.
+      const vendors = new Map<number, { name: string; email: string }>();
+      for (const quote of rfq.quotations) {
+        if (!quote.vendor.email) continue;
+        vendors.set(quote.vendor.id, {
+          name: quote.vendor.contactPerson || quote.vendor.name,
+          email: quote.vendor.email,
+        });
+      }
+
+      const mailResults = await Promise.allSettled(
+        [...vendors.entries()].map(([vendorId, vendor]) => {
+          const mail =
+            vendorId === quotation.vendorId
+              ? rfqAwardedEmail({
+                  vendorName: vendor.name,
+                  rfqNumber: rfq.rfqNumber,
+                  title: rfq.title,
+                })
+              : rfqNotSelectedEmail({
+                  vendorName: vendor.name,
+                  rfqNumber: rfq.rfqNumber,
+                  title: rfq.title,
+                });
+          return sendEmail({
+            to: vendor.email,
+            subject: mail.subject,
+            html: mail.html,
+            text: mail.text,
+          });
+        })
+      );
+      const notified = mailResults.filter(
+        (result) => result.status === "fulfilled" && result.value === true
+      ).length;
+
+      await logActivity({
+        description: `Quotation from ${quotation.vendor.name} awarded for RFQ ${rfq.rfqNumber}`,
+        subjectType: "Quotation",
+        subjectId: quotation.id,
+        event: "updated",
+        causerId: req.user!.id,
+        properties: {
+          rfqId,
+          vendorId: quotation.vendorId,
+          notified,
+          vendorsNotified: vendors.size,
+        },
+      });
+
+      res.json({
+        success: true,
+        message: "Quotation awarded",
+        data: {
+          quotationId: quotation.id,
+          vendorId: quotation.vendorId,
+          notified,
+          vendorsNotified: vendors.size,
+        },
+      });
     } catch (error) {
-      res.status(500).json({ error: "Internal server error" });
+      next(error);
     }
   }
 );

@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
-const snapshotDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "prisma", "snapshot");
+const snapshotDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "prisma", "snapshot");
 
 /**
  * Restore order = dependency order (parents before children). The export
@@ -51,7 +51,7 @@ const TABLES = [
   "backupJob", "disasterRecoveryPlan", "securityFinding",
   // ── Procurement ──
   "requisitionForm", "requisitionItem", "requisitionApproval",
-  "requestForQuotation", "rfqItem", "quotation", "quotationItem",
+  "requestForQuotation", "rfqItem", "quotation", "quotationItem", "rfqInvitation",
   "purchaseOrder", "purchaseOrderItem", "directPurchase",
   "goodsReceipt", "goodsReceiptItem", "payment", "paymentAttachment", "asset",
   // ── Helpdesk ──

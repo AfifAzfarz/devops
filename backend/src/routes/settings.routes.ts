@@ -614,6 +614,9 @@ router.put(
 const approvalPolicySchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(500).optional().nullable(),
+  module: z
+    .enum(["requisition", "purchase-order", "direct-purchase", "payment"])
+    .optional(),
   budgetType: z.string().max(50).optional().nullable(),
   division: z.string().max(50).optional().nullable(),
   isActive: z.boolean().optional(),

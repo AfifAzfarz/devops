@@ -35,6 +35,44 @@ async function ensureBudgetStatuses() {
   }
 }
 
+/**
+ * Snapshot mode restores a database exported before the finance summary page
+ * existed, so its permission would be missing. Upsert it (and grant it to the
+ * finance role) so the new menu is reachable on a fresh deployment.
+ */
+async function ensureProcurementSummaryPermission() {
+  const permission = await prisma.permission.upsert({
+    where: { name: "procurement.summary.view" },
+    update: {
+      guardName: "web",
+      group: "Procurement",
+      description: "View finance and procurement summary dashboards",
+      supportsScope: false,
+    },
+    create: {
+      name: "procurement.summary.view",
+      guardName: "web",
+      group: "Procurement",
+      description: "View finance and procurement summary dashboards",
+      supportsScope: false,
+    },
+  });
+
+  const role = await prisma.role.findUnique({
+    where: { name: "finance" },
+    select: { id: true },
+  });
+  if (role) {
+    await prisma.roleHasPermission.upsert({
+      where: {
+        permissionId_roleId: { permissionId: permission.id, roleId: role.id },
+      },
+      update: {},
+      create: { permissionId: permission.id, roleId: role.id, scope: "all" },
+    });
+  }
+}
+
 async function main() {
   // ── Snapshot mode (default) ─────────────────────────────────────────────
   //
@@ -52,6 +90,7 @@ async function main() {
     // The snapshot predates the budget lifecycle statuses. Upsert them so a
     // freshly restored database has the same dropdown as a generated one.
     await ensureBudgetStatuses();
+    await ensureProcurementSummaryPermission();
     // The snapshot predates the requisition reference numbers; rebuild them
     // from the `req` config so project and departmental requests share one
     // running series.

@@ -163,6 +163,7 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   p("procurement.payment.approve", "Procurement", "Approve payments", { supportsScope: true }),
   p("procurement.grn.view", "Procurement", "View goods receipts"),
   p("procurement.grn.manage", "Procurement", "Record goods receipts"),
+  p("procurement.summary.view", "Procurement", "View finance and procurement summary dashboards", { supportsScope: false }),
   p("procurement.settings.manage", "Procurement", "Manage approval policies, numbering and reference data"),
 
   // ── Budget ────────────────────────────────────────────────────────────────
@@ -516,6 +517,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "approval.request.decide",
       "procurement.grn.view",
       "procurement.grn.manage",
+      "procurement.summary.view",
       "procurement.settings.manage",
       "asset.view",
       "asset.manage",

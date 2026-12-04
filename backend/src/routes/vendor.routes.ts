@@ -21,7 +21,14 @@ const createVendorSchema = z.object({
   bankAccountNo: z.string().optional().nullable(),
   taxId: z.string().optional().nullable(),
   category: z.string().optional().nullable(),
+  // Vendor profile — a supplier can operate in several lines of business.
+  businessNatures: z.array(z.string().min(1).max(100)).max(20).optional(),
+  companyType: z.string().max(100).optional().nullable(),
+  website: z.string().max(255).optional().nullable(),
+  paymentTerms: z.string().max(100).optional().nullable(),
+  notes: z.string().max(2000).optional().nullable(),
   rating: z.number().int().min(1).max(5).optional().nullable(),
+  isActive: z.boolean().optional(),
 });
 
 const updateVendorSchema = createVendorSchema.partial();
@@ -80,7 +87,7 @@ router.get(
   authenticate,
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const vendor = await prisma.vendor.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });
@@ -128,7 +135,7 @@ router.put(
   validate(updateVendorSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const existing = await prisma.vendor.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });
@@ -162,7 +169,7 @@ router.delete(
   requirePermission("procurement.vendor.manage"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const existing = await prisma.vendor.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });

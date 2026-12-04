@@ -9,11 +9,13 @@ import { logActivity } from "../middleware/activity.js";
 import prisma from "../config/database.js";
 import { generateReferenceNumber } from "../lib/numberGenerator.js";
 import { openRequest, settleSubject } from "../services/approvalRequest.service.js";
+import { resolveModuleApprovers } from "../services/moduleApproval.service.js";
 
 const router = Router();
 
 const poItemSchema = z.object({
   description: z.string().min(1),
+  remark: z.string().max(500).optional().nullable(),
   qty: z.number().int().positive(),
   unitPrice: z.number().min(0),
   uom: z.string().optional().nullable(),
@@ -151,8 +153,12 @@ router.get(
           include: {
             vendor: { select: { id: true, name: true } },
             items: { where: { isActive: true } },
-            requisition: { select: { id: true, division: true } },
+            requisition: { select: { id: true, division: true, referenceNumber: true } },
             project: { select: { id: true, name: true } },
+            payments: {
+              where: { isActive: true, deletedAt: null },
+              select: { id: true, status: true, totalPaid: true, amount: true },
+            },
           },
           orderBy: { createdAt: "desc" },
           skip,
@@ -178,7 +184,7 @@ router.get(
   authenticate,
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const po = await prisma.purchaseOrder.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
         include: {
@@ -188,7 +194,11 @@ router.get(
           quotation: { include: { vendor: { select: { name: true } } } },
           project: { select: { id: true, name: true } },
           goodsReceipts: { where: { isActive: true }, orderBy: { createdAt: "desc" } },
-          payments: { where: { isActive: true, deletedAt: null }, orderBy: { createdAt: "desc" } },
+          payments: {
+            where: { isActive: true, deletedAt: null },
+            orderBy: { createdAt: "desc" },
+            include: { paidBy: { select: { id: true, name: true } } },
+          },
           createdBy: { select: { id: true, name: true } },
           approvedBy: { select: { id: true, name: true } },
         },
@@ -230,6 +240,46 @@ router.post(
         }
       }
 
+      // A PO can be sourced from the winning quotation: that fixes the vendor,
+      // inherits the requisition, and means the prices on the PO are exactly
+      // the prices the vendor quoted.
+      if (data.quotationId) {
+        const quotation = await prisma.quotation.findFirst({
+          where: { id: data.quotationId, isActive: true, deletedAt: null },
+          select: {
+            id: true,
+            vendorId: true,
+            isAwarded: true,
+            rfq: { select: { requisitionId: true, rfqNumber: true } },
+          },
+        });
+        if (!quotation) throw new NotFoundError("Quotation not found");
+        if (!quotation.isAwarded) {
+          return res.status(400).json({ error: "Only an awarded quotation can source a purchase order" });
+        }
+        if (quotation.vendorId !== data.vendorId) {
+          return res.status(400).json({
+            error: "The purchase order vendor must be the vendor whose quotation was awarded",
+          });
+        }
+        const existingPo = await prisma.purchaseOrder.findFirst({
+          // No deletedAt filter: quotationId is unique at the database level,
+          // so even a soft-deleted PO would block a second one.
+          where: { quotationId: quotation.id },
+          select: { poNumber: true },
+        });
+        if (existingPo) {
+          return res.status(409).json({
+            error: `A purchase order already exists for this quotation (${existingPo.poNumber})`,
+          });
+        }
+        // The RFQ belongs to a requisition; carry that link onto the PO even
+        // when the client did not send it explicitly.
+        if (!data.requisitionId && quotation.rfq?.requisitionId) {
+          data.requisitionId = quotation.rfq.requisitionId;
+        }
+      }
+
       const totals = recomputeTotals(items, data.taxAmount);
 
       const po = await prisma.$transaction(async (tx) => {
@@ -254,6 +304,7 @@ router.post(
             items: {
               create: items.map((item: any) => ({
                 description: item.description,
+                remark: item.remark || null,
                 qty: item.qty,
                 unitPrice: item.unitPrice,
                 uom: item.uom || null,
@@ -310,7 +361,7 @@ router.put(
   validate(updatePoSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const existing = await prisma.purchaseOrder.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });
@@ -367,6 +418,7 @@ router.put(
               data: items.map((item: any) => ({
                 poId: existing.id,
                 description: item.description,
+                remark: item.remark || null,
                 qty: item.qty,
                 unitPrice: item.unitPrice,
                 uom: item.uom || null,
@@ -393,11 +445,12 @@ router.put(
 router.put(
   "/:id/submit",
   authenticate,
-  async (req: Request, res: Response) => {
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const existing = await prisma.purchaseOrder.findFirst({
         where: { id, isActive: true, deletedAt: null },
+        include: { requisition: { select: { division: true } } },
       });
       if (!existing) return res.status(404).json({ error: "PO not found" });
 
@@ -405,29 +458,39 @@ router.put(
         return res.status(400).json({ error: `Cannot submit PO with status "${existing.status}"` });
       }
 
+      const requesterId = existing.requestedById ?? req.user!.id;
+
+      // A configured pipeline (Procurement settings → Approval policies with
+      // module "purchase-order") decides the approver chain. Without one, the
+      // old behaviour stands: first holder of the capability, or no ledger row.
+      const chain = await resolveModuleApprovers({
+        module: "purchase-order",
+        division: existing.requisition?.division ?? null,
+        amount: Number(existing.grandTotal),
+        requesterId,
+      });
+
+      await openRequest({
+        module: "purchase-order",
+        subjectType: "PurchaseOrder",
+        subjectId: id,
+        title: `PO ${existing.poNumber} — ${existing.currency} ${Number(
+          existing.grandTotal
+        ).toFixed(2)}`,
+        requesterId,
+        ...(chain && chain.length > 0
+          ? { approverId: chain[0], metadata: { chain, step: 0 } }
+          : {
+              approvalPermission: "procurement.po.approve",
+              metadata: { vendorId: existing.vendorId, projectId: existing.projectId },
+            }),
+        link: `/procurement/purchase-orders/${id}`,
+      });
+
       const updated = await prisma.purchaseOrder.update({
         where: { id },
         data: { status: "submitted" },
       });
-
-      // Purchase orders have no team, so the approver comes from the global
-      // capability chain. When nobody resolves, the PO stays submitted and the
-      // procurement page still shows it — the ledger is an extra surface, not
-      // the only one, so a missing approver must not block the submission.
-      if (existing.requestedById) {
-        await openRequest({
-          module: "purchase-order",
-          subjectType: "PurchaseOrder",
-          subjectId: id,
-          title: `PO ${existing.poNumber} — ${existing.currency} ${Number(
-            existing.grandTotal
-          ).toFixed(2)}`,
-          requesterId: existing.requestedById,
-          approvalPermission: "procurement.po.approve",
-          link: "/procurement/purchase-orders",
-          metadata: { vendorId: existing.vendorId, projectId: existing.projectId },
-        });
-      }
 
       res.json({ success: true, data: updated });
     } catch (error) {
@@ -444,9 +507,9 @@ router.put(
   // person who raised the PO could also sign it off. The catalog has had a
   // separate `procurement.po.approve` capability all along.
   requirePermission("procurement.po.approve"),
-  async (req: Request, res: Response) => {
+  async (req: RequestWithUser, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const user = (req as any).user;
 
       const existing = await prisma.purchaseOrder.findFirst({
@@ -456,6 +519,24 @@ router.put(
 
       if (existing.status !== "submitted") {
         return res.status(400).json({ error: `Cannot approve PO with status "${existing.status}"` });
+      }
+
+      const pendingApproval = await prisma.approvalRequest.findFirst({
+        where: { subjectType: "PurchaseOrder", subjectId: id, status: "pending" },
+        select: { approverId: true, metadata: true },
+      });
+      if (pendingApproval) {
+        const meta = (pendingApproval.metadata ?? {}) as { chain?: unknown; step?: unknown };
+        const chain = Array.isArray(meta.chain) ? meta.chain : [];
+        const step = Number(meta.step ?? 0);
+        if (chain.length > step + 1) {
+          return res.status(409).json({
+            error: "This document has a multi-step approval pipeline — approve it from Approvals.",
+          });
+        }
+        if (pendingApproval.approverId !== user.id) {
+          return res.status(403).json({ error: "This is waiting on another approver." });
+        }
       }
 
       const updated = await prisma.purchaseOrder.update({
@@ -483,7 +564,7 @@ router.put(
   requirePermission("procurement.po.manage"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const existing = await prisma.purchaseOrder.findFirst({
         where: { id, isActive: true, deletedAt: null },
       });
@@ -526,7 +607,7 @@ router.delete(
   requirePermission("procurement.po.manage"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const existing = await prisma.purchaseOrder.findFirst({
         where: { id: parseInt(id, 10), deletedAt: null },
       });

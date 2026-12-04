@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import apiClient from '@/api/client';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
+import { useSocket } from '@/hooks/useSocket';
 import { useTheme } from '@/hooks/useTheme';
 import { navGroupsFromRoutes, type NavRoute } from '@/app/routes.config';
 import mwpLogoWhite from '@/assets/mwp_logo_white.png';
@@ -54,7 +57,51 @@ export function Sidebar({ isCollapsed }: SidebarProps) {
   const location = useLocation();
   const { can, isSuperAdmin, user } = useAuth();
   const { effectiveTheme } = useTheme();
+  const queryClient = useQueryClient();
+  const { socket } = useSocket();
   const logo = effectiveTheme === 'dark' ? mwpLogoWhite : mwpLogoBlack;
+
+  // Pending approvals for this user. The sidebar polls gently rather than
+  // relying on a socket, so the dot appears even if the websocket is blocked.
+  const { data: pendingApprovals = 0 } = useQuery<number>({
+    queryKey: ['approvals', 'pending-count'],
+    queryFn: () =>
+      apiClient.get('/approvals/summary').then((r) => Number(r.data?.data?.pending ?? 0)),
+    enabled: can('approval.request.view.own'),
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+
+  // A live approval request must raise the dot immediately, without waiting
+  // for the minute poll or a page refresh. The notification provider already
+  // receives the socket frame; this component listens for the same event and
+  // refreshes the pending count.
+  useEffect(() => {
+    if (!socket) return;
+    const onNotification = (notification: any) => {
+      if (
+        notification?.type === 'approval_requested' ||
+        notification?.title === 'Approval needed' ||
+        notification?.title === 'Approval awaiting your decision'
+      ) {
+        // Show the dot at once, then reconcile with the server count.
+        queryClient.setQueryData<number>(
+          ['approvals', 'pending-count'],
+          (current) => (current ?? 0) + 1
+        );
+        void queryClient.invalidateQueries({ queryKey: ['approvals', 'pending-count'] });
+      }
+    };
+    const onConnect = () => {
+      void queryClient.invalidateQueries({ queryKey: ['approvals', 'pending-count'] });
+    };
+    socket.on('notification:new', onNotification);
+    socket.on('connect', onConnect);
+    return () => {
+      socket.off('notification:new', onNotification);
+      socket.off('connect', onConnect);
+    };
+  }, [socket, queryClient]);
 
   const hrefOf = (route: NavRoute) => `/${route.path}`;
   const allHrefs = NAV_GROUPS.flatMap((group) => group.items.map(hrefOf));
@@ -155,6 +202,8 @@ export function Sidebar({ isCollapsed }: SidebarProps) {
                     const isActive = isNavActive(location.pathname, href, allHrefs);
                     const { nav } = route.meta;
                     const Icon = nav.icon;
+                    const showApprovalDot =
+                      route.path === 'approvals' && pendingApprovals > 0;
                     return (
                       <Link
                         key={route.path}
@@ -168,8 +217,19 @@ export function Sidebar({ isCollapsed }: SidebarProps) {
                         )}
                         title={isCollapsed ? nav.label : undefined}
                       >
-                        <Icon className="h-[18px] w-[18px] shrink-0" />
+                        <span className="relative shrink-0">
+                          <Icon className="h-[18px] w-[18px]" />
+                          {showApprovalDot && isCollapsed && (
+                            <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-primary" />
+                          )}
+                        </span>
                         {!isCollapsed && <span>{nav.label}</span>}
+                        {!isCollapsed && showApprovalDot && (
+                          <span className="relative ml-auto flex h-2 w-2">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+                            <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+                          </span>
+                        )}
                       </Link>
                     );
                   })}

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   DollarSign,
@@ -82,7 +82,19 @@ export function BudgetPage() {
   const [fiscalYearFilter, setFiscalYearFilter] = useState('all');
   const [page, setPage] = useState(1);
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [detailId, setDetailId] = useState<number | null>(null);
+
+  // Notifications deep-link to `?open=<id>` — open that budget immediately.
+  useEffect(() => {
+    const open = searchParams.get('open');
+    if (!open) return;
+    const numeric = Number(open);
+    if (Number.isInteger(numeric) && numeric > 0) setDetailId(numeric);
+    const next = new URLSearchParams(searchParams);
+    next.delete('open');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [formOpen, setFormOpen] = useState(false);
   const [formItem, setFormItem] = useState<BudgetItem | null>(null);
   const [tab, setTab] = useState('summary');
