@@ -52,15 +52,23 @@ export async function getPortalConfig(): Promise<HelpdeskPortalConfig> {
   const read = (suffix: keyof HelpdeskPortalConfig): unknown =>
     map.get(`${PORTAL_SETTING_PREFIX}${suffix}`);
 
+  const storedSecret = String(read("turnstileSecretKey") ?? "");
+  // The test secret always passes. In production it must never be treated as
+  // configured: an empty secret makes `verifyTurnstile` fail closed, so the
+  // portal cannot go live with a captcha that is effectively disabled.
+  const secretIsTestKey = storedSecret === TEST_SECRET_KEY || !storedSecret;
+  const turnstileSecretKey =
+    process.env.NODE_ENV === "production" && secretIsTestKey
+      ? ""
+      : storedSecret || PORTAL_DEFAULTS.turnstileSecretKey;
+
   return {
     enabled: coerceBool(read("enabled") ?? PORTAL_DEFAULTS.enabled),
     subdomain: String(read("subdomain") ?? PORTAL_DEFAULTS.subdomain),
     turnstileSiteKey: String(
       read("turnstileSiteKey") ?? PORTAL_DEFAULTS.turnstileSiteKey
     ),
-    turnstileSecretKey: String(
-      read("turnstileSecretKey") ?? PORTAL_DEFAULTS.turnstileSecretKey
-    ),
+    turnstileSecretKey,
     staffNotifyEmail: String(
       read("staffNotifyEmail") ?? PORTAL_DEFAULTS.staffNotifyEmail
     ),

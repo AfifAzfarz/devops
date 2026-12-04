@@ -54,7 +54,9 @@ export function HelpdeskPortalSettingsPage() {
     queryKey: ['helpdesk-portal-settings'],
     queryFn: async () => {
       const res = await apiClient.get('/settings');
-      return res.data as Record<string, unknown>;
+      // The API wraps the flat key→value map in `{ success, data, message }`.
+      // Reading `res.data` directly made every field look empty after reload.
+      return (res.data?.data ?? {}) as Record<string, unknown>;
     },
   });
 

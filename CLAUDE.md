@@ -186,6 +186,11 @@ PO / DP → Payments (multiple partial payments; method-specific details)
 - TLS terminates at the WAF; origin nginx is HTTP-only. Never re-add SSL or
   HTTP→HTTPS redirect blocks (it crash-looped once).
 
+## Reference guides
+
+- Public helpdesk portal go-live: `docs/HELPDESK_PUBLIC_PORTAL.md`
+  (DNS/WAF, SMTP, Turnstile, Settings → Helpdesk Portal, verification, security).
+
 ## Constraints & decisions already made
 
 - **No paid AI integrations.** Anthropic Claude quotation analysis was removed
