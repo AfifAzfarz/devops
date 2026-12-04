@@ -425,6 +425,9 @@ router.post(
             name,
             email,
             password: await bcrypt.hash(password, 12),
+            // The administrator knows this password; the new user must pick
+            // their own before using the platform.
+            mustChangePassword: true,
             employeeId: issuedEmployeeId,
             departmentId: placement.departmentId ?? null,
             unitId: placement.unitId ?? null,

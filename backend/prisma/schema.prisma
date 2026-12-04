@@ -109,6 +109,9 @@ model User {
   email           String    @unique
   emailVerifiedAt DateTime? @map("email_verified_at")
   password        String
+  /// Set when an administrator issues the password; cleared once the user
+  /// chooses their own. The UI forces a password change while true.
+  mustChangePassword Boolean @default(false) @map("must_change_password")
   isActive        Boolean   @default(true) @map("is_active")
   rememberToken   String?   @map("remember_token")
 

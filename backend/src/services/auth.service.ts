@@ -18,6 +18,7 @@ export interface AuthTokens {
     email: string;
     roles: string[];
     permissions: string[];
+    mustChangePassword: boolean;
   };
 }
 
@@ -110,6 +111,7 @@ export async function register(
       email: user.email,
       roles,
       permissions,
+      mustChangePassword: user.mustChangePassword,
     },
   };
 }
@@ -274,6 +276,7 @@ export async function verifyEmail(
       email: user.email,
       roles,
       permissions,
+      mustChangePassword: user.mustChangePassword,
     },
   };
 }
@@ -382,6 +385,7 @@ export async function login(
       email: user.email,
       roles,
       permissions,
+      mustChangePassword: user.mustChangePassword,
     },
   };
 }
@@ -437,5 +441,6 @@ export async function getMe(userId: number) {
     updatedAt: user.updatedAt,
     roles,
     permissions,
+    mustChangePassword: user.mustChangePassword,
   };
 }

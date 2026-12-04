@@ -175,7 +175,7 @@ router.put(
       const hashedPassword = await bcrypt.hash(password, 12);
       await prisma.user.update({
         where: { id: userId },
-        data: { password: hashedPassword },
+        data: { password: hashedPassword, mustChangePassword: false },
       });
 
       res.status(200).json({

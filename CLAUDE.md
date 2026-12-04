@@ -52,6 +52,10 @@ API `GET/POST/PUT/DELETE /api/settings/reference-data`). Groups are keyed by
   `ensureProcurementSummaryPermission()` in `backend/prisma/seed.ts`).
 - Never show an action a user cannot perform; also enforce it server-side.
   Known separation-of-duties: the requester cannot approve their own document.
+- Accounts created by an administrator carry `users.must_change_password =
+  true`. Login returns the flag; `ProtectedRoute` forces `/change-password`
+  until `PUT /profile/password` clears it (self-registration and password
+  resets clear it too). Any new user provisioning path must set this flag.
 
 ### 3. Approval pipelines are configured, not coded
 

@@ -33,6 +33,8 @@ export interface User {
   email: string;
   emailVerifiedAt?: string | null;
   isActive?: boolean;
+  /** Administrator-issued password — the UI forces a change while true. */
+  mustChangePassword?: boolean;
   /** HR record linkage — department drives requisition charge-to and approvals. */
   departmentId?: number | null;
   department?: { id: number; name: string; code: string } | null;

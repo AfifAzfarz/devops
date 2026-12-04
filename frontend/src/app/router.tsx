@@ -10,6 +10,7 @@ import { PortalSubmitPage } from '@/features/portal/PortalSubmitPage';
 import { PortalTrackPage } from '@/features/portal/PortalTrackPage';
 import { PortalTicketDetailPage } from '@/features/portal/PortalTicketDetailPage';
 import { VendorQuotePage } from '@/features/vendorPortal/VendorQuotePage';
+import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 
 /**
  * Router.
@@ -63,6 +64,16 @@ export function AppRouter() {
             portal: the emailed token is the credential, so it must not sit
             behind staff auth or `PublicRoute`. It renders no staff chrome. */}
         <Route path="/portal/rfq/:token" element={<VendorQuotePage />} />
+
+        {/* First-login password change — protected, but outside the app shell. */}
+        <Route
+          path="/change-password"
+          element={
+            <ProtectedRoute>
+              <ChangePasswordPage />
+            </ProtectedRoute>
+          }
+        />
 
         <Route
           path="/"
