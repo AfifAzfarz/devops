@@ -980,45 +980,88 @@ function PolicyFormDialog({
   );
 }
 
-// ── Numbering Tab ───────────────────────────────────────────────────────────
-
-/**
- * The `refType` codes are what the API and the generator agree on, so they stay
- * as they are; this only decides what a person reads in the table. Anything
- * missing falls back to the code, which is right for the procurement documents
- * whose prefixes already say what they are.
- *
- * Each entry carries a one-line explanation so the table says what the number
- * is *for* without leaving the page — the row label reads as the document, the
- * grey line underneath reads as where it shows up.
- */
-const REF_TYPE_LABEL: Record<string, string> = {
-  employee: 'Employee ID',
-  ticket: 'Helpdesk Ticket',
-};
-
-/**
- * Where each numbered document actually appears, so an admin editing the
- * format knows what they are changing before they change it. Missing types
- * fall back to the sentence below, which stays true generically.
- */
-const REF_TYPE_EXPLANATION: Record<string, string> = {
-  employee:
-    'Issued to every new staff record on hire. Shown on the employee profile and the people directory; the format is normally left without a year so staff numbers never change shape.',
-  ticket:
-    'Issued when a support ticket is raised in the helpdesk. Shown beside the ticket title on the ticket page, the queue and the reports, and it is the reference people quote when chasing a request.',
-};
-
-const DEFAULT_EXPLANATION =
-  'Issued automatically when one of these documents is created. The prefix, year and counter below decide what the printed reference looks like everywhere in the app.';
-
 /** "status_po" → "Status Po" is already handled; this lifts each word. */
 function titleCase(text: string): string {
   return text.replace(/\w\S*/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
 }
 
+// ── Numbering Tab ───────────────────────────────────────────────────────────
+
+/**
+ * The `refType` codes are what the API and the generator agree on, so they stay
+ * as they are; this only decides what a person reads. The procurement
+ * documents' prefixes already say what they are (`REQ`, `PO`), so their rows
+ * are grouped under a module heading and leave out a per-row explanation —
+ * repeating "issued automatically…" eleven times made the one helpdesk row
+ * that *does* need explaining disappear into the table.
+ */
+const REF_TYPE_LABEL: Record<string, string> = {
+  employee: 'Employee ID',
+  ticket: 'Internal ticket',
+  ticket_external: 'External / portal ticket',
+};
+
+/**
+ * Which grant may edit each series. The Numbering tab is admitted by either
+ * procurement or helpdesk settings now, so the table itself has to hide rows
+ * the viewer cannot save — a row with an Edit button that answers 403 is worse
+ * than not showing it. Employee numbers stay with `admin.settings.manage`.
+ */
+const REF_TYPE_PERMISSION: Record<string, string> = {
+  employee: 'admin.settings.manage',
+  ticket: 'helpdesk.settings.manage',
+  ticket_external: 'helpdesk.settings.manage',
+};
+const PROCUREMENT_NUMBERING_PERMISSION = 'procurement.settings.manage';
+
+/**
+ * The groups the table is sectioned into, in the order someone reads them:
+ * people first (it is the one number a person carries for life), then the
+ * procurement document flow, then helpdesk. A refType missing from every
+ * group is collected into a trailing "Other" section rather than dropped.
+ */
+const NUMBERING_GROUPS: { key: string; title: string; description: string; refTypes: string[] }[] = [
+  {
+    key: 'people',
+    title: 'People',
+    description: 'Numbers assigned to a person or an employee record.',
+    refTypes: ['employee'],
+  },
+  {
+    key: 'procurement',
+    title: 'Procurement documents',
+    description: 'Issued in the order a purchase moves through the platform.',
+    refTypes: ['req', 'rfq', 'po', 'lo', 'dp', 'grn', 'pay', 'asset'],
+  },
+  {
+    key: 'helpdesk',
+    title: 'Helpdesk tickets',
+    description:
+      'Two independent series — staff tickets and tickets from the public portal — so each channel can have its own prefix.',
+    refTypes: ['ticket', 'ticket_external'],
+  },
+];
+
+/**
+ * Only the rows whose meaning is not obvious from the prefix get a sentence.
+ * The procurement codes (`REQ`, `PO`, `PAY`…) speak for themselves once they
+ * sit under their module heading.
+ */
+const REF_TYPE_EXPLANATION: Record<string, string> = {
+  employee: 'Issued on hire. Normally left without a year so staff numbers never change shape.',
+  ticket: 'Raised by a staff member from inside the platform.',
+  ticket_external:
+    'Submitted through the public portal by someone with no staff account. Separate counter, so it can use a different prefix and never collides with internal tickets.',
+};
+
+/** "ticket_external" → the table's human-readable name. */
+function refTypeLabel(refType: string): string {
+  return REF_TYPE_LABEL[refType] ?? titleCase(refType.replace(/_/g, ' '));
+}
+
 export function NumberingTab() {
   const queryClient = useQueryClient();
+  const { can } = useAuth();
   const [editing, setEditing] = useState<NumberingConfig | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -1031,72 +1074,162 @@ export function NumberingTab() {
 
   const configs: NumberingConfig[] = data || [];
 
+  // A row is editable only with the grant that owns its series: procurement
+  // and admin settings cover the procurement documents and employee numbers,
+  // helpdesk settings covers the two ticket series. Hide what cannot be saved.
+  const canEditConfig = (refType: string): boolean => {
+    const required = REF_TYPE_PERMISSION[refType];
+    if (required) return can(required);
+    return can(PROCUREMENT_NUMBERING_PERMISSION);
+  };
+
+  const visibleConfigs = configs.filter((config) => canEditConfig(config.refType));
+
+  // Build the sections, keeping any visible series that no group claims at the
+  // end — a newly seeded refType should never be invisible just because this
+  // table's grouping is out of date.
+  const sections = useMemo(() => {
+    const byType = new Map(visibleConfigs.map((config) => [config.refType, config]));
+    const claimed = new Set(NUMBERING_GROUPS.flatMap((group) => group.refTypes));
+
+    const grouped = NUMBERING_GROUPS.map((group) => ({
+      ...group,
+      rows: group.refTypes
+        .map((refType) => byType.get(refType))
+        .filter((config): config is NumberingConfig => Boolean(config)),
+    })).filter((group) => group.rows.length > 0);
+
+    const rest = visibleConfigs.filter((config) => !claimed.has(config.refType));
+    if (rest.length > 0) {
+      grouped.push({
+        key: 'other',
+        title: 'Other documents',
+        description: 'Numbered series outside the groups above.',
+        refTypes: rest.map((config) => config.refType),
+        rows: rest,
+      });
+    }
+    return grouped;
+  }, [visibleConfigs]);
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="p-6 space-y-3">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (visibleConfigs.length === 0) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center justify-center py-12">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+            <Hash className="h-6 w-6 text-muted-foreground" />
+          </div>
+          <p className="text-sm font-medium">No numbering series available</p>
+          <p className="mt-1 max-w-sm text-center text-sm text-muted-foreground">
+            You don&apos;t hold a grant that edits any of the numbering series.
+            Ask an administrator to grant procurement or helpdesk settings access.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
-    <Card>
-      <CardContent className="p-0">
-        {isLoading ? (
-          <div className="p-6 space-y-3">
-            {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-10 w-full" />)}
-          </div>
-        ) : configs.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12">
-            <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-3">
-              <Hash className="h-6 w-6 text-muted-foreground" />
+    <div className="space-y-4">
+      <div className="flex gap-3 rounded-lg border border-border/50 bg-muted/25 p-4">
+        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
+          <Info className="h-4 w-4 text-primary" />
+        </div>
+        <div className="space-y-1 text-sm">
+          <p className="font-medium">How reference numbers are built</p>
+          <p className="text-muted-foreground">
+            Prefix, separator, year and counter decide the number issued when a record
+            is created — the <span className="text-foreground">Example</span> column shows
+            the next one. Editing the format affects only numbers issued from now on;
+            records already numbered keep theirs.
+          </p>
+        </div>
+      </div>
+
+      {sections.map((section) => (
+        <Card key={section.key} className="overflow-hidden">
+          <div className="border-b border-border/40 px-4 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">{section.title}</h3>
+              <Badge variant="secondary" className="text-[10px] font-normal tabular-nums">
+                {section.rows.length} {section.rows.length === 1 ? 'number' : 'numbers'}
+              </Badge>
             </div>
-            <p className="text-sm font-medium">No numbering configs</p>
-            <p className="text-sm text-muted-foreground mt-1">Run the database seed to create default configs</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{section.description}</p>
           </div>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-4">Document Type</TableHead>
-                <TableHead>Prefix</TableHead>
-                <TableHead>Separator</TableHead>
-                <TableHead>Year Format</TableHead>
-                <TableHead>Digits</TableHead>
-                <TableHead>Counter</TableHead>
-                <TableHead>Example</TableHead>
-                <TableHead className="text-right pr-4">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {configs.map((config) => (
-                <TableRow key={config.id} className="hover:bg-muted/40 dark:text-gray-400 text-gray-500">
-                  <TableCell className="font-medium pl-5">
-                    {/* Document types read as names — "Helpdesk Ticket", not
-                        the raw "ticket" refType — with a one-line explanation
-                        of what the number is for underneath. */}
-                    <span className="text-foreground dark:text-gray-200">
-                      {titleCase(REF_TYPE_LABEL[config.refType] ?? config.refType)}
+          <div className="divide-y divide-border/40">
+            {section.rows.map((config) => (
+              <div
+                key={config.refType}
+                className="flex flex-col gap-3 px-4 py-3 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center"
+              >
+                {/* Identity + explanation */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-foreground dark:text-gray-200">
+                      {refTypeLabel(config.refType)}
                     </span>
-                    <span className="block text-xs font-normal text-muted-foreground">
-                      {REF_TYPE_EXPLANATION[config.refType] ?? DEFAULT_EXPLANATION}
+                    {config.refType.includes('_') && (
+                      <Badge variant="outline" className="h-5 font-mono text-[10px] font-normal">
+                        {config.refType}
+                      </Badge>
+                    )}
+                  </div>
+                  {REF_TYPE_EXPLANATION[config.refType] ? (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {REF_TYPE_EXPLANATION[config.refType]}
+                    </p>
+                  ) : null}
+                </div>
+
+                {/* The format, as a compact set of chips rather than six
+                    columns of loose text. */}
+                <div className="grid grid-cols-4 gap-x-4 gap-y-1 text-xs sm:w-[320px]">
+                  <Field label="Prefix" value={config.prefix} mono />
+                  <Field label="Sep" value={config.separator || '—'} mono />
+                  <Field label="Year" value={config.yearFormat === 'NONE' ? '—' : config.yearFormat} />
+                  <Field label="Digits" value={String(config.digitPadding)} tabular />
+                </div>
+
+                {/* Next number + edit */}
+                <div className="flex items-center gap-3 sm:w-[260px] sm:justify-end">
+                  <div className="text-right">
+                    <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                      Next
                     </span>
-                  </TableCell>
-                  <TableCell className="font-mono">{config.prefix}</TableCell>
-                  <TableCell className="font-mono">{config.separator}</TableCell>
-                  <TableCell>{config.yearFormat === 'NONE' ? '—' : config.yearFormat}</TableCell>
-                  <TableCell className="tabular-nums">{config.digitPadding}</TableCell>
-                  <TableCell className="tabular-nums">{config.currentCounter}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary" className="font-mono font-normal dark:text-gray-400 text-gray-500">
-                      {/* The API computes this with the same formatter the
-                          generator uses, so the two can never disagree. */}
+                    <Badge variant="secondary" className="font-mono font-normal">
                       {config.example}
                     </Badge>
-                  </TableCell>
-                  <TableCell className="text-right pr-4">
-                    <Button variant="ghost" size="sm" title="Edit" onClick={() => setEditing(config)}>
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
+                  </div>
+                  <span className="text-xs text-muted-foreground tabular-nums" title="Counter — the next sequence value">
+                    #{config.currentCounter}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title={`Edit the ${refTypeLabel(config.refType)} format`}
+                    onClick={() => setEditing(config)}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ))}
 
       {editing && (
         <NumberingDialog
@@ -1105,7 +1238,36 @@ export function NumberingTab() {
           onSaved={() => queryClient.invalidateQueries({ queryKey: ['numbering-configs'] })}
         />
       )}
-    </Card>
+    </div>
+  );
+}
+
+/** One label/value pair inside a numbering row. */
+function Field({
+  label,
+  value,
+  mono,
+  tabular,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  tabular?: boolean;
+}) {
+  return (
+    <div className="min-w-0">
+      <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span
+        className={cn(
+          'block truncate text-foreground dark:text-gray-300',
+          mono && 'font-mono',
+          tabular && 'tabular-nums'
+        )}
+        title={value}
+      >
+        {value}
+      </span>
+    </div>
   );
 }
 

@@ -3,8 +3,18 @@ import prisma from "../config/database.js";
 /** The reference type that issues employee numbers. */
 export const EMPLOYEE_REF_TYPE = "employee";
 
-/** The reference type that issues helpdesk ticket numbers (HD-0001). */
+/**
+ * The reference types that issue helpdesk ticket numbers.
+ *
+ * Internal (staff) tickets and external (portal) tickets are separate running
+ * series, so each channel can carry its own readable prefix — an `EXT-` number
+ * tells a support lead at a glance which queue the ticket belongs to. Both
+ * configs are self-seeding, so a database that predates the split gets its
+ * external series on first use rather than failing the first portal
+ * submission.
+ */
 export const TICKET_REF_TYPE = "ticket";
+export const TICKET_EXTERNAL_REF_TYPE = "ticket_external";
 
 /**
  * Defaults for types the app cannot run without but that a database may predate.
@@ -23,6 +33,12 @@ const SELF_SEEDING_CONFIGS: Record<
   // Helpdesk tickets read as "HD-0001" today; this config makes that series a
   // real, editable number rather than a display convention bolted onto the id.
   ticket: { prefix: "HD", separator: "-", yearFormat: "NONE", digitPadding: 4 },
+  // External (portal) tickets get their own series so the two channels are
+  // distinguishable by reference alone. Minted with a different prefix than
+  // the internal series — a fresh deployment otherwise has to guess which of
+  // "HD-0001" and "HD-0001" was the portal. Year segment off, matching the
+  // internal series whose numbers read the same way year to year.
+  ticket_external: { prefix: "EXT", separator: "-", yearFormat: "NONE", digitPadding: 4 },
 };
 
 /**

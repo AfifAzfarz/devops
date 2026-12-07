@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Loader2, MessageSquare, Send } from 'lucide-react';
+import { ArrowLeft, Loader2, MessageSquare, Send, Timer } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,8 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { portalApi } from '@/api/portalClient';
-import { formatRelativeTime } from '@/lib/utils';
+import { formatDate, formatRelativeTime } from '@/lib/utils';
+import { formatSlaDuration, resolutionSlaStatus, responseSlaStatus } from '@/lib/sla';
 
 /**
  * A ticket as its external reporter sees it: description, public
@@ -94,6 +95,43 @@ export function PortalTicketDetailPage() {
           </p>
         </CardContent>
       </Card>
+
+      {/* The promise shown back to the reporter: the deadline their ticket was
+          given at submission, and whether it has been met. */}
+      {(ticket.slaResponseAt || ticket.slaResolutionAt) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Timer className="h-4 w-4" />
+              Our service levels
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {ticket.slaResponseAt && (
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">First reply</span>
+                <span className="text-right">
+                  {formatSlaDuration(responseSlaStatus(ticket))}
+                  <span className="block text-xs text-muted-foreground">
+                    due {formatDate(ticket.slaResponseAt)}
+                  </span>
+                </span>
+              </div>
+            )}
+            {ticket.slaResolutionAt && (
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Resolution</span>
+                <span className="text-right">
+                  {formatSlaDuration(resolutionSlaStatus(ticket))}
+                  <span className="block text-xs text-muted-foreground">
+                    due {formatDate(ticket.slaResolutionAt)}
+                  </span>
+                </span>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

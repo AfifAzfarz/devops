@@ -14,7 +14,9 @@ import { logActivity } from "../middleware/activity.js";
 import { AppError, NotFoundError } from "../lib/errors.js";
 import { resolveTeamId } from "../lib/teamScope.js";
 import { generateSlug } from "../lib/slug.js";
-import { generateReferenceNumber, TICKET_REF_TYPE } from "../lib/numberGenerator.js";
+import { generateReferenceNumber } from "../lib/numberGenerator.js";
+import { computeSlaTimestamps } from "../lib/sla.js";
+import { ticketRefTypeFor } from "../lib/ticketSource.js";
 import { availablePeriods, monthlyReport } from "../services/helpdeskReport.service.js";
 import prisma from "../config/database.js";
 import { getIO } from "../lib/socket.js";
@@ -690,32 +692,13 @@ router.post(
         counter++;
       }
 
-      // Calculate SLA times based on priority
-      const now = new Date();
-      let slaResponseHours = 4;
-      let slaResolutionHours = 24;
-
-      switch (data.priority) {
-        case "urgent":
-          slaResponseHours = 1;
-          slaResolutionHours = 4;
-          break;
-        case "high":
-          slaResponseHours = 2;
-          slaResolutionHours = 8;
-          break;
-        case "medium":
-          slaResponseHours = 4;
-          slaResolutionHours = 24;
-          break;
-        case "low":
-          slaResponseHours = 8;
-          slaResolutionHours = 48;
-          break;
-      }
-
-      const slaResponseAt = new Date(now.getTime() + slaResponseHours * 60 * 60 * 1000);
-      const slaResolutionAt = new Date(now.getTime() + slaResolutionHours * 60 * 60 * 1000);
+      // Deadlines come from Settings → Helpdesk SLA, so an admin editing the
+      // promise changes it for every channel at once. The same helper is what
+      // the external portal calls — one copy of the rules.
+      const { slaResponseAt, slaResolutionAt } = await computeSlaTimestamps(
+        data.priority || "medium",
+        new Date()
+      );
 
       // Auto-assign engineer from project team if no assignee specified
       let autoAssignedTo = data.assignedTo || null;
@@ -778,6 +761,10 @@ router.post(
         }
       }
 
+      // Staff tickets draw from the internal series. The portal service uses
+      // `ticket_external`, so the two channels never share a counter and a
+      // reference tells you which queue it belongs to.
+      const refType = ticketRefTypeFor({ source: data.source || "web" });
       const ticket = await prisma.helpdeskTicket.create({
         data: {
           projectId: data.projectId || null,
@@ -787,7 +774,7 @@ router.post(
           // Issued from the numbering table so the HD-0001 shape is admin
           // config, not a display convention. Atomic increment, so two tickets
           // created at once cannot draw the same number.
-          ticketNumber: await generateReferenceNumber(TICKET_REF_TYPE),
+          ticketNumber: await generateReferenceNumber(refType),
           description: data.description,
           priority: data.priority || "medium",
           categoryId: data.categoryId || null,

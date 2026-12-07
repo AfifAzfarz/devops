@@ -30,7 +30,7 @@ export function PortalLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <header className="border-b bg-card">
+      <header className="border-b dark:border-gray-800 bg-card">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
           {branding?.logoUrl ? (
             <img
@@ -61,7 +61,7 @@ export function PortalLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t py-4">
+      <footer className="border-t dark:border-gray-800 py-4">
         <p className="mx-auto max-w-5xl px-4 text-xs text-muted-foreground">
           {branding?.name && `© ${new Date().getFullYear()} ${branding.name}. `}
           Support requests submitted here go directly to our team. Keep your ticket number to follow up.

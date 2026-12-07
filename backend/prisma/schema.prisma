@@ -193,6 +193,14 @@ model User {
   scopeBaselinesCreated      ScopeBaseline[]       @relation("ScopeBaselineCreator")
   costingApprovalsSigned     CostingApproval[]     @relation("CostingApprovalActor")
   costingApprovalsAssigned   CostingApproval[]     @relation("CostingApprovalAssignee")
+  // AI Assistant
+  /// Per-user AI limits. NULL = use the global defaults from the
+  /// `ai_gateway.*` settings; set them to override for one user.
+  aiHourlyLimit              Int?                  @map("ai_hourly_limit")
+  aiDailyTokenLimit          Int?                  @map("ai_daily_token_limit")
+  aiConversations            AiConversation[]      @relation("AiConversations")
+  aiUsageLogs                AiUsageLog[]          @relation("AiUsageLogs")
+  kbDocumentsUploaded        KbDocument[]          @relation("KbDocumentsUploaded")
 
   @@map("users")
 }
@@ -2615,4 +2623,181 @@ model InternalProject {
   @@index([type])
   @@index([projectId])
   @@map("internal_projects")
+}
+
+// ==================== AI Assistant ====================
+
+/// One chat session. `userId` is the privacy boundary: every read and delete
+/// filters on it, the same way helpdesk "own" routes do — a conversation is
+/// never visible to another account, an admin included (admins see aggregate
+/// usage, not content).
+model AiConversation {
+  id            Int       @id @default(autoincrement())
+  /// Stable URL token, mirroring `HelpdeskTicket.publicId` — chat ids must not
+  /// be enumerable by editing the address bar.
+  publicId      String?   @unique @default(uuid()) @map("public_id")
+  userId        Int       @map("user_id")
+  title         String    @default("New chat")
+  /// Model the conversation was started with; per-message values may differ
+  /// if the user switches mid-conversation.
+  model         String?
+  promptId      Int?      @map("prompt_id")
+  lastMessageAt DateTime? @map("last_message_at")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  user        User           @relation("AiConversations", fields: [userId], references: [id], onDelete: Cascade)
+  prompt      KbPrompt?      @relation(fields: [promptId], references: [id], onDelete: SetNull)
+  messages    AiMessage[]
+  attachments AiAttachment[]
+
+  @@index([userId, lastMessageAt])
+  @@map("ai_conversations")
+}
+
+/// One turn in a conversation. Token counts come from the gateway's usage
+/// object (or the ~4-chars/token fallback when it omits one), so the usage
+/// pages and per-user limits read the same numbers the gateway metered.
+model AiMessage {
+  id               Int      @id @default(autoincrement())
+  conversationId   Int      @map("conversation_id")
+  role             String
+  content          String   @db.Text
+  model            String?
+  promptTokens     Int?     @map("prompt_tokens")
+  completionTokens Int?     @map("completion_tokens")
+  durationMs       Int?     @map("duration_ms")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@map("ai_messages")
+}
+
+/// A file uploaded into one conversation. Private to the conversation's owner:
+/// the download route checks the conversation's `userId` before serving, and
+/// "sharing" a file means promoting it to the Knowledgebase, which is a
+/// separate, permission-gated act recorded on `promotedDocId`.
+model AiAttachment {
+  id             Int       @id @default(autoincrement())
+  conversationId Int       @map("conversation_id")
+  filename       String
+  originalName   String    @map("original_name")
+  mimeType       String    @map("mime_type")
+  size           Int
+  path           String
+  uploadedBy     Int?      @map("uploaded_by")
+  /// Set when the file was promoted into the Knowledgebase — the link that
+  /// lets the UI show "in Knowledgebase" instead of offering the action again.
+  /// Unique: one attachment promotes to at most one document.
+  promotedDocId  Int?      @unique @map("promoted_doc_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  promotedDoc  KbDocument?    @relation("AiAttachmentPromoted", fields: [promotedDocId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId])
+  @@map("ai_attachments")
+}
+
+/// A Knowledgebase source document. `contentText` is the extracted plain text
+/// the chunker works on; the original file (when uploaded) keeps living in
+/// uploads/kb/ and is only re-read on reindex.
+model KbDocument {
+  id           Int       @id @default(autoincrement())
+  title        String
+  /// Where the document came from: a direct upload or a promoted chat
+  /// attachment (which keeps its AiAttachment link via the back-relation).
+  sourceType   String    @default("upload") @map("source_type")
+  /// The original file's path under uploads/, when one exists.
+  filePath     String?   @map("file_path")
+  mimeType     String?   @map("mime_type")
+  contentText  String    @map("content_text") @db.Text
+  /// pending → processing → ready | failed. Ingest runs inline after upload;
+  /// the status column is what the KB page's badges read.
+  status       String    @default("pending")
+  errorMessage String?   @map("error_message")
+  chunkCount   Int       @default(0) @map("chunk_count")
+  uploadedBy   Int?      @map("uploaded_by")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  uploadedByUser User?       @relation("KbDocumentsUploaded", fields: [uploadedBy], references: [id], onDelete: SetNull)
+  chunks         KbChunk[]
+  promotedFrom   AiAttachment? @relation("AiAttachmentPromoted")
+
+  @@index([status])
+  @@map("kb_documents")
+}
+
+/// One embedded chunk of a KbDocument. The vector column is Prisma-unsupported
+/// by design: pgvector types cannot be created or bound by Prisma 5, so writes
+/// and the cosine search go through `$queryRaw` (see rag.service.ts), and the
+/// extension + HNSW index are ensured by the seeder, not `db push`.
+model KbChunk {
+  id            Int     @id @default(autoincrement())
+  documentId    Int     @map("document_id")
+  chunkIndex    Int     @map("chunk_index")
+  content       String  @db.Text
+  /// Rough size estimate (~4 chars/token) — used to budget the RAG context
+  /// without shipping a tokenizer.
+  tokenEstimate Int     @default(0) @map("token_estimate")
+  /// pgvector vector(1024) — bge-m3's dimension. Nullable so ordinary
+  /// Prisma creates (pre-embedding) succeed; written immediately after.
+  embedding     Unsupported("vector(1024)")?
+
+  document KbDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, chunkIndex])
+  @@map("kb_chunks")
+}
+
+/// A named system-prompt template. This is the "training" surface alongside
+/// the Knowledgebase: what the AI is told to be, edited by KB managers and
+/// picked per conversation by any user. Only these rows may set the system
+/// prompt — retrieved KB content is framed as data, never as instructions.
+model KbPrompt {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique
+  description  String?  @db.Text
+  systemPrompt String   @map("system_prompt") @db.Text
+  isDefault    Boolean  @default(false) @map("is_default")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  conversations AiConversation[]
+
+  @@map("kb_prompts")
+}
+
+/// One outbound model call, for the usage pages AND per-user rate limiting:
+/// `checkAiQuota` counts this table (requests in the last hour, tokens today)
+/// before every chat call, so the limits are enforced even across restarts.
+model AiUsageLog {
+  id               Int       @id @default(autoincrement())
+  userId           Int       @map("user_id")
+  conversationId   Int?      @map("conversation_id")
+  /// Which surface made the call: chat | embedding | ingest.
+  route            String
+  model            String?
+  promptTokens     Int       @default(0) @map("prompt_tokens")
+  completionTokens Int       @default(0) @map("completion_tokens")
+  totalTokens      Int       @default(0) @map("total_tokens")
+  durationMs       Int       @default(0) @map("duration_ms")
+  /// HTTP status from the gateway (200/499/502/…), mirroring the zip's log.
+  status           Int       @default(200)
+  errorMessage     String?   @map("error_message")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  user User @relation("AiUsageLogs", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("ai_usage_logs")
 }

@@ -3,7 +3,7 @@ import { AppError } from "../lib/errors.js";
 import { generateSlug } from "../lib/slug.js";
 import {
   generateReferenceNumber,
-  TICKET_REF_TYPE,
+  TICKET_EXTERNAL_REF_TYPE,
 } from "../lib/numberGenerator.js";
 import { computeSlaTimestamps, generateOtp, generatePortalToken, sha256 } from "../lib/sla.js";
 import { sendEmail, portalOtpEmail, portalTicketAckEmail } from "./email.service.js";
@@ -243,7 +243,7 @@ export async function createExternalTicket(
     counter++;
   }
 
-  const { slaResponseAt, slaResolutionAt } = computeSlaTimestamps(priority, now);
+  const { slaResponseAt, slaResolutionAt } = await computeSlaTimestamps(priority, now);
 
   const ticket = await prisma.helpdeskTicket.create({
     data: {
@@ -251,7 +251,9 @@ export async function createExternalTicket(
       teamId: null,
       title: input.title,
       slug,
-      ticketNumber: await generateReferenceNumber(TICKET_REF_TYPE),
+      // External tickets draw from their own running series (EXT-0001 by
+      // default), separate from the staff queue's HD- numbers.
+      ticketNumber: await generateReferenceNumber(TICKET_EXTERNAL_REF_TYPE),
       description: input.description || null,
       priority,
       categoryId: input.categoryId || null,

@@ -79,6 +79,11 @@ export interface PortalTicketDetail {
   status: string;
   priority: string;
   createdAt: string;
+  /** Deadlines promised when the ticket was raised (ISO strings). */
+  slaResponseAt?: string | null;
+  slaResolutionAt?: string | null;
+  resolvedAt?: string | null;
+  closedAt?: string | null;
   category?: { id: number; name: string; color?: string | null } | null;
   assignee?: { id: number; name: string } | null;
   comments: PortalComment[];

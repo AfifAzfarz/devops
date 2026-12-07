@@ -109,7 +109,7 @@ export function FinanceSummaryPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-lg border bg-card p-5">
+        <div className="rounded-lg border dark:border-gray-800 bg-card p-5">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">
             Budget allocated
           </p>
@@ -127,7 +127,7 @@ export function FinanceSummaryPage() {
           </div>
         </div>
 
-        <div className="rounded-lg border bg-card p-5">
+        <div className="rounded-lg border dark:border-gray-800 bg-card p-5">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Committed</p>
           <p className="mt-2 text-2xl font-bold tabular-nums">
             {formatMYR(totals.committed)}
@@ -137,7 +137,7 @@ export function FinanceSummaryPage() {
           </p>
         </div>
 
-        <div className="rounded-lg border bg-card p-5">
+        <div className="rounded-lg border dark:border-gray-800 bg-card p-5">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">
             Paid to date
           </p>
@@ -155,7 +155,7 @@ export function FinanceSummaryPage() {
           </div>
         </div>
 
-        <div className="rounded-lg border bg-card p-5">
+        <div className="rounded-lg border dark:border-gray-800 bg-card p-5">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">
             Outstanding
           </p>

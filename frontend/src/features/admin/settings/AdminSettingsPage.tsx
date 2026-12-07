@@ -9,6 +9,8 @@ import {
   Database,
   Globe,
   Building2,
+  Timer,
+  Bot,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -19,6 +21,8 @@ import {
   ReferenceDataTab,
 } from '@/features/admin/ProcurementSettingsPage';
 import { HelpdeskPortalSettingsPage } from '@/features/admin/helpdeskPortal/HelpdeskPortalSettingsPage';
+import { SlaSettingsTab } from '@/features/admin/helpdeskPortal/SlaSettingsTab';
+import { AiSettingsTab } from '@/features/admin/ai/AiSettingsTab';
 import { CompanySettingsTab } from '@/features/admin/settings/CompanySettingsTab';
 
 /**
@@ -40,6 +44,8 @@ const TAB_KEYS = [
   'approval-policies',
   'numbering',
   'reference-data',
+  'helpdesk-sla',
+  'ai',
   'helpdesk-portal',
 ] as const;
 
@@ -70,13 +76,23 @@ const TAB_PERMISSION: Record<TabKey, string | string[] | null> = {
   company: 'admin.settings.manage',
   'timesheet-rules': 'timesheet.settings.manage',
   'approval-policies': 'procurement.settings.manage',
-  numbering: 'procurement.settings.manage',
+  // Numbering is procurement's tabs plus the two helpdesk series. A holder of
+  // either grant sees the tab, and `NumberingTab` filters the rows to the ones
+  // they can actually save — an admin who owns only helpdesk settings gets the
+  // ticket rows, not a table of procurement documents that answer 403.
+  numbering: ['procurement.settings.manage', 'helpdesk.settings.manage'],
   'reference-data': [
     'admin.settings.manage',
     'hr.org.manage',
     'helpdesk.ticket.manage',
     'timesheet.settings.manage',
   ],
+  // The SLA matrix is written through `helpdesk.settings.manage`; superadmins
+  // qualify via their wildcard.
+  'helpdesk-sla': 'helpdesk.settings.manage',
+  // AI gateway config is platform-wide, same grant as the other system-wide
+  // settings tabs. The endpoint/key are never exposed below this tab.
+  ai: 'admin.settings.manage',
   // The portal is a platform-wide surface, not a permission-scoped feature —
   // the same reasoning that keeps the route `superAdminOnly`. `null` here
   // means "superadmin only", resolved separately in the visibility filter.
@@ -145,14 +161,18 @@ export function AdminSettingsPage() {
   const showCompany = visible('company');
   const showTimesheet = visible('timesheet-rules');
   const showOther =
-    visible('approval-policies') || visible('numbering') || visible('reference-data');
+    visible('approval-policies') ||
+    visible('numbering') ||
+    visible('reference-data') ||
+    visible('helpdesk-sla') ||
+    visible('ai');
   const showPortal = visible('helpdesk-portal');
 
   return (
     <div className="animate-fade-in space-y-4">
       <PageHeader
         title="Settings"
-        description="Configure timesheet rules and procurement workflows"
+        description="Configure company, timesheet, procurement and helpdesk behaviour"
         icon={SlidersHorizontal}
       />
 
@@ -183,6 +203,16 @@ export function AdminSettingsPage() {
               {visible('numbering') && (
                 <TabsTrigger value="numbering" className="gap-2">
                   <Hash className="h-3.5 w-3.5" /> Numbering
+                </TabsTrigger>
+              )}
+              {visible('helpdesk-sla') && (
+                <TabsTrigger value="helpdesk-sla" className="gap-2">
+                  <Timer className="h-3.5 w-3.5" /> Helpdesk SLA
+                </TabsTrigger>
+              )}
+              {visible('ai') && (
+                <TabsTrigger value="ai" className="gap-2">
+                  <Bot className="h-3.5 w-3.5" /> AI
                 </TabsTrigger>
               )}
               {visible('reference-data') && (
@@ -217,6 +247,16 @@ export function AdminSettingsPage() {
             <TabsContent value="reference-data" className="mt-4">
               <ReferenceDataTab />
             </TabsContent>
+            {visible('helpdesk-sla') && (
+              <TabsContent value="helpdesk-sla" className="mt-4">
+                <SlaSettingsTab />
+              </TabsContent>
+            )}
+            {visible('ai') && (
+              <TabsContent value="ai" className="mt-4">
+                <AiSettingsTab />
+              </TabsContent>
+            )}
           </>
         )}
 

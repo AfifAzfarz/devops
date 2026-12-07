@@ -56,6 +56,8 @@ const TABLES = [
   "goodsReceipt", "goodsReceiptItem", "payment", "paymentAttachment", "asset",
   // ── Helpdesk ──
   "helpdeskTicket", "helpdeskComment", "helpdeskAttachment", "helpdeskPortalSession",
+  // ── AI Assistant ──
+  "aiConversation", "aiMessage", "aiAttachment", "kbDocument", "kbChunk", "kbPrompt", "aiUsageLog",
   // ── Cross-cutting ──
   "approvalRequest", "notification", "activityLog", "setting",
 ];

@@ -36,6 +36,7 @@ export const PERMISSION_GROUPS = [
   "DevOps · Network",
   "DevOps · Monitoring",
   "Helpdesk",
+  "AI Assistant",
   "Procurement",
   "Budget",
   "Assets",
@@ -144,6 +145,16 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   p("helpdesk.ticket.delete", "Helpdesk", "Delete support tickets", { isDangerous: true }),
   p("helpdesk.category.manage", "Helpdesk", "Manage helpdesk categories"),
   p("helpdesk.report.view", "Helpdesk", "View helpdesk analytics and reports"),
+  p("helpdesk.settings.manage", "Helpdesk", "Manage helpdesk numbering and SLA targets"),
+
+  // ── AI Assistant ──────────────────────────────────────────────────────────
+  // Chat itself needs no permission — every signed-in user may use it (the
+  // same reasoning as the helpdesk ticket form). These gate the surfaces that
+  // shape what the AI knows and what it costs.
+  p("ai.knowledgebase.view", "AI Assistant", "View AI knowledgebase documents"),
+  p("ai.knowledgebase.manage", "AI Assistant", "Upload, reindex and remove knowledgebase documents; curate prompts"),
+  p("ai.usage.view", "AI Assistant", "View AI usage across all users"),
+  p("ai.access.manage", "AI Assistant", "Set per-user AI rate limits"),
 
   // ── Procurement ───────────────────────────────────────────────────────────
   p("procurement.requisition.view", "Procurement", "View requisitions", { supportsScope: true }),
@@ -413,6 +424,11 @@ export const ROLE_PRESETS: RolePreset[] = [
       "helpdesk.ticket.read.all",
       "helpdesk.ticket.manage",
       "helpdesk.report.view",
+      "helpdesk.settings.manage",
+      "ai.knowledgebase.view",
+      "ai.knowledgebase.manage",
+      "ai.usage.view",
+      "ai.access.manage",
       "asset.view",
     ],
     scoped: {
@@ -448,6 +464,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "helpdesk.ticket.create",
       "helpdesk.ticket.read.own",
       "helpdesk.ticket.manage",
+      "ai.knowledgebase.view",
       "asset.view",
     ],
     scoped: {

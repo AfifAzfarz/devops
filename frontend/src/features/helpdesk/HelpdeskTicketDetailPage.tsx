@@ -19,6 +19,7 @@ import {
   Lock,
   Info,
   Trash2,
+  Timer,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -50,7 +51,8 @@ import {
   HelpdeskAttachment,
   HelpdeskCategory,
 } from '@/types';
-import { formatDate, formatRelativeTime } from '@/lib/utils';
+import { formatDate, formatDateTime, formatRelativeTime } from '@/lib/utils';
+import { formatSlaDuration, resolutionSlaStatus, responseSlaStatus } from '@/lib/sla';
 import toast from '@/lib/toast';
 import { useAuth } from '@/hooks/useAuth';
 import { useSocket } from '@/hooks/useSocket';
@@ -766,6 +768,11 @@ export function HelpdeskTicketDetailPage() {
             </CardContent>
           </Card>
 
+          {/* Service levels — the two deadlines issued when the ticket was
+              raised, judged against the clock (open) or the resolution (closed).
+              Read-only: targets are configured in Settings → Helpdesk SLA. */}
+          <SlaDetailsCard ticket={ticket} />
+
           {/* Details */}
           <Card>
             <CardHeader>
@@ -1149,6 +1156,79 @@ function AttachmentViewer({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ── Service levels ──────────────────────────────────────────────────────────
+
+/**
+ * The two promises made when the ticket was raised, and whether they are being
+ * kept. Deadlines are stored on the ticket at creation, so this card is
+ * read-only: changing the targets in Settings affects new tickets, not this
+ * one. `resolutionSlaStatus` and `responseSlaStatus` are shared with the queue
+ * table, so both screens count down identically.
+ */
+function SlaDetailsCard({ ticket }: { ticket: HelpdeskTicket }) {
+  const response = responseSlaStatus(ticket);
+  const resolution = resolutionSlaStatus(ticket);
+
+  if (!response.deadline && !resolution.deadline) return null;
+
+  const tone = (state: 'met' | 'due' | 'late'): string =>
+    state === 'met'
+      ? 'text-green-600 dark:text-green-400'
+      : state === 'late'
+        ? 'text-red-600 dark:text-red-400'
+        : 'text-amber-600 dark:text-amber-400';
+
+  const row = (
+    label: string,
+    deadline: string | null,
+    status: ReturnType<typeof resolutionSlaStatus>
+  ) => {
+    if (!deadline) return null;
+    const shown =
+      status.state === 'met'
+        ? 'Met'
+        : status.state === 'late'
+          ? `Breached — ${formatSlaDuration(status)}`
+          : `${formatSlaDuration(status)} remaining`;
+    return (
+      <>
+        <div className="flex items-start justify-between gap-3">
+          <span className="text-muted-foreground">{label}</span>
+          <span className="text-right">
+            <span className={`block font-medium ${tone(status.state)}`}>{shown}</span>
+            <span className="block text-xs text-muted-foreground">
+              Due {formatDateTime(deadline)}
+            </span>
+          </span>
+        </div>
+        <Separator />
+      </>
+    );
+  };
+
+  const breached = response.breached || resolution.breached;
+
+  return (
+    <Card className={breached ? 'border-red-300 dark:border-red-800/60' : undefined}>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Timer className="h-4 w-4" />
+          Service levels
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {row('First response', response.deadline, response)}
+        {row('Resolution', resolution.deadline, resolution)}
+        {!breached && (
+          <p className="text-xs text-muted-foreground">
+            Targets are set per priority in Settings → Helpdesk SLA.
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

@@ -2,8 +2,13 @@ version: '3.8'
 
 services:
   # PostgreSQL Database
+  #
+  # pgvector build of Postgres 15 — a drop-in replacement for the previous
+  # postgres:15-alpine (same volume, same env). The vector extension is what
+  # the AI knowledgebase's `kb_chunks.embedding` column needs; plain Postgres
+  # fails `prisma db push` with "type vector does not exist".
   database:
-    image: postgres:15-alpine
+    image: pgvector/pgvector:pg15
     container_name: devops-db
     restart: unless-stopped
     environment:
@@ -19,6 +24,26 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # Self-hosted embeddings for the AI Knowledgebase. The GPU VM's gateway
+  # only relays chat + models, so this CPU-friendly FastEmbed container serves
+  # OpenAI-compatible /v1/embeddings on the internal network only.
+  embeddings:
+    build:
+      context: ./embeddings
+    image: devops-embeddings:latest
+    container_name: devops-embeddings
+    restart: unless-stopped
+    expose:
+      - "8090"
+    volumes:
+      - hf_cache:/app/.cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
 
   # Redis
   redis:
@@ -64,6 +89,14 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:-noreply@devops-platform.local}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-DevOps Platform}
+      # AI Assistant — OpenAI-compatible gateway on the GPU VM. Defaults point
+      # at the already-hosted endpoint; the API key is deliberately NOT an env
+      # var here (it lives in the Setting table, entered in Admin → Settings → AI).
+      AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:-https://intelligent.map2u.com.my/v1}
+      AI_GATEWAY_CHAT_MODEL: ${AI_GATEWAY_CHAT_MODEL:-qwen2.5:7b-instruct}
+      AI_GATEWAY_VISION_MODEL: ${AI_GATEWAY_VISION_MODEL:-qwen2.5vl:7b}
+      AI_GATEWAY_EMBED_MODEL: ${AI_GATEWAY_EMBED_MODEL:-bge-large-en-v1.5}
+      AI_GATEWAY_EMBEDDING_DIM: ${AI_GATEWAY_EMBEDDING_DIM:-1024}
     depends_on:
       database:
         condition: service_healthy
@@ -104,3 +137,4 @@ volumes:
   postgres_data:
   redis_data:
   uploads_data:
+  hf_cache:

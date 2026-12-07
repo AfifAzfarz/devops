@@ -57,6 +57,7 @@ const TABLES = [
   "purchaseOrder", "purchaseOrderItem", "directPurchase",
   "goodsReceipt", "goodsReceiptItem", "payment", "paymentAttachment", "asset",
   "helpdeskTicket", "helpdeskComment", "helpdeskAttachment", "helpdeskPortalSession",
+  "aiConversation", "aiMessage", "aiAttachment", "kbDocument", "kbChunk", "kbPrompt", "aiUsageLog",
   "approvalRequest", "notification", "activityLog", "setting",
 ];
 
@@ -192,6 +193,9 @@ export async function restoreSnapshot() {
       helpdeskTicket: "helpdesk_tickets", helpdeskComment: "helpdesk_comments",
       helpdeskAttachment: "helpdesk_attachments",
       helpdeskPortalSession: "helpdesk_portal_sessions",
+      aiConversation: "ai_conversations", aiMessage: "ai_messages",
+      aiAttachment: "ai_attachments", kbDocument: "kb_documents",
+      kbChunk: "kb_chunks", kbPrompt: "kb_prompts", aiUsageLog: "ai_usage_logs",
       approvalRequest: "approval_requests", notification: "notifications",
       activityLog: "activity_log", setting: "settings",
     };

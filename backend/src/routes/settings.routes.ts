@@ -8,7 +8,14 @@ import { logActivity } from "../middleware/activity.js";
 import prisma from "../config/database.js";
 import { can } from "../rbac/effective.js";
 import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from "../lib/errors.js";
-import { EMPLOYEE_REF_TYPE, ensureReferenceConfig, formatReferenceNumber } from "../lib/numberGenerator.js";
+import { EMPLOYEE_REF_TYPE, TICKET_EXTERNAL_REF_TYPE, TICKET_REF_TYPE, ensureReferenceConfig, formatReferenceNumber } from "../lib/numberGenerator.js";
+import { getSlaMatrix, saveSlaMatrix } from "../services/helpdeskSlaSettings.service.js";
+import {
+  AI_SETTING_GROUP,
+  getAiConfig,
+  testAiConnection,
+  toPublicConfig,
+} from "../services/aiGateway.service.js";
 
 const router = Router();
 
@@ -99,6 +106,186 @@ router.put(
         data: null,
         message: "Settings updated successfully",
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// ── AI gateway ───────────────────────────────────────────────────────────────
+//
+// Registered before `PUT /:key` for the same reason as the SLA block: a
+// parameterised route above would swallow `/ai`. The key is write-only — GET
+// returns a masked hint, and an empty `apiKey` on save keeps the stored one.
+
+const aiSettingsSchema = z.object({
+  baseUrl: z.string().url().max(300),
+  embedBaseUrl: z.string().url().max(300),
+  apiKey: z.string().max(300).optional(),
+  chatModel: z.string().min(1).max(200),
+  visionModel: z.string().max(200),
+  embedModel: z.string().min(1).max(200),
+  embeddingDim: z.number().int().min(64).max(4096),
+  defaultHourlyLimit: z.number().int().positive(),
+  defaultDailyTokenLimit: z.number().int().positive(),
+});
+
+router.get(
+  "/ai",
+  authenticate,
+  requirePermission("admin.settings.manage"),
+  async (_req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const config = await getAiConfig();
+      res.json({ success: true, data: toPublicConfig(config) });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.put(
+  "/ai",
+  authenticate,
+  requirePermission("admin.settings.manage"),
+  validate(aiSettingsSchema),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const body = req.body as z.infer<typeof aiSettingsSchema>;
+      const entries: { key: string; value: unknown; group: string }[] = [
+        { key: "ai_gateway.baseUrl", value: body.baseUrl.replace(/\/+$/, ""), group: AI_SETTING_GROUP },
+        { key: "ai_gateway.embedBaseUrl", value: body.embedBaseUrl.replace(/\/+$/, ""), group: AI_SETTING_GROUP },
+        { key: "ai_gateway.chatModel", value: body.chatModel, group: AI_SETTING_GROUP },
+        { key: "ai_gateway.visionModel", value: body.visionModel, group: AI_SETTING_GROUP },
+        { key: "ai_gateway.embedModel", value: body.embedModel, group: AI_SETTING_GROUP },
+        { key: "ai_gateway.embeddingDim", value: body.embeddingDim, group: AI_SETTING_GROUP },
+        { key: "ai_gateway.defaultHourlyLimit", value: body.defaultHourlyLimit, group: AI_SETTING_GROUP },
+        { key: "ai_gateway.defaultDailyTokenLimit", value: body.defaultDailyTokenLimit, group: AI_SETTING_GROUP },
+      ];
+      // Empty key = keep what is stored; the field is write-only.
+      if (body.apiKey && body.apiKey.trim()) {
+        entries.push({ key: "ai_gateway.apiKey", value: body.apiKey.trim(), group: AI_SETTING_GROUP });
+      }
+
+      await prisma.$transaction(
+        entries.map((entry) =>
+          prisma.setting.upsert({
+            where: { key: entry.key },
+            update: { value: entry.value as never, group: entry.group },
+            create: { key: entry.key, value: entry.value as never, group: entry.group },
+          })
+        )
+      );
+
+      await logActivity({
+        description: "AI gateway settings updated",
+        subjectType: "App\\Models\\Setting",
+        subjectId: 0,
+        event: "updated",
+        causerId: req.user!.id,
+        // Field names only — the key itself never goes into the audit log.
+        properties: { keys: entries.map((e) => e.key) },
+      });
+
+      res.json({ success: true, data: toPublicConfig(await getAiConfig()), message: "AI settings saved" });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.post(
+  "/ai/test",
+  authenticate,
+  requirePermission("admin.settings.manage"),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const result = await testAiConnection();
+      await logActivity({
+        description: result.ok ? "AI gateway connection test passed" : "AI gateway connection test failed",
+        subjectType: "App\\Models\\Setting",
+        subjectId: 0,
+        event: "tested",
+        causerId: req.user!.id,
+      });
+      if (!result.ok) {
+        return res.status(result.status >= 400 && result.status < 600 ? 400 : 502).json({
+          success: false,
+          message: result.message,
+        });
+      }
+      res.json({ success: true, data: { models: result.models }, message: `Connected — ${result.models.length} models` });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// ── Helpdesk SLA ─────────────────────────────────────────────────────────────
+
+/**
+ * `{ low: { responseHours, resolutionHours }, … }` — one entry per priority.
+ *
+ * A record of objects, and the route rejects an empty object outright: saving
+ * nothing is almost certainly a client bug, and silently succeeding would hide
+ * it behind "SLA targets saved".
+ */
+const slaTargetsSchema = z
+  .record(
+    z.object({
+      responseHours: z.number().positive(),
+      resolutionHours: z.number().positive(),
+    })
+  )
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one priority target is required",
+  });
+
+/**
+ * GET /api/settings/helpdesk-sla
+ *
+ * The priority matrix the helpdesk issues deadlines from. Priorities come from
+ * master data; targets come from `Setting` rows with the built-in defaults
+ * merged in, so an unconfigured deployment still reads a complete table.
+ */
+router.get(
+  "/helpdesk-sla",
+  authenticate,
+  requirePermission("helpdesk.settings.manage", "admin.settings.manage"),
+  async (_req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      res.status(200).json({ success: true, data: await getSlaMatrix() });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * PUT /api/settings/helpdesk-sla
+ *
+ * Replaces every target. Guarded by `helpdesk.settings.manage` (the grant the
+ * Settings tab is gated on) or the platform-wide `admin.settings.manage`.
+ */
+router.put(
+  "/helpdesk-sla",
+  authenticate,
+  requirePermission("helpdesk.settings.manage", "admin.settings.manage"),
+  validate(slaTargetsSchema),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const matrix = await saveSlaMatrix(req.body as Record<string, { responseHours: number; resolutionHours: number }>);
+
+      await logActivity({
+        description: "Helpdesk SLA targets updated",
+        subjectType: "App\\Models\\Setting",
+        subjectId: 0,
+        event: "updated",
+        causerId: req.user!.id,
+        properties: { targets: req.body },
+      });
+
+      res.status(200).json({ success: true, data: matrix, message: "SLA targets updated" });
     } catch (error) {
       next(error);
     }
@@ -545,6 +732,13 @@ router.get(
       // exist even on a database seeded before that was true — otherwise the
       // row HR needs to edit is the one row missing from this table.
       await ensureReferenceConfig(EMPLOYEE_REF_TYPE);
+      // Same reasoning for the two helpdesk series: the page that edits them
+      // is the only place an admin would look, and a database that predates
+      // the internal/external split has no external row. This runs before the
+      // read precisely so the external series shows up the first time anyone
+      // opens the page, whether or not the deploy re-ran the seeder.
+      await ensureReferenceConfig(TICKET_REF_TYPE);
+      await ensureReferenceConfig(TICKET_EXTERNAL_REF_TYPE);
 
       const configs = await prisma.referenceNumberConfig.findMany({
         orderBy: { refType: "asc" },

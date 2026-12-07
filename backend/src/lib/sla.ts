@@ -1,37 +1,28 @@
 import crypto from "crypto";
+import { slaTargetsFor } from "../services/helpdeskSlaSettings.service.js";
 
 /**
- * Shared SLA targets by ticket priority, in hours.
+ * Shared SLA deadlines for tickets.
  *
- * Extracted from the internal create route so the external portal issues the
- * same promises to its reporters — a priority means the same deadline whether
- * the ticket came from staff or from the public portal.
+ * The targets live in Settings (Admin → Settings → Helpdesk SLA) and are read
+ * through `slaTargetsFor`, so the external portal and the internal create
+ * route issue the same promise — a priority means the same deadline whether
+ * the ticket came from staff or from the public portal. The fallback constants
+ * live with the settings service, next to the page that edits them, so there
+ * is exactly one copy of the defaults.
  */
-export function slaHoursForPriority(priority: string): {
-  response: number;
-  resolution: number;
-} {
-  switch (priority) {
-    case "urgent":
-      return { response: 1, resolution: 4 };
-    case "high":
-      return { response: 2, resolution: 8 };
-    case "low":
-      return { response: 8, resolution: 48 };
-    case "medium":
-    default:
-      return { response: 4, resolution: 24 };
-  }
-}
 
-export function computeSlaTimestamps(priority: string, now: Date): {
+export async function computeSlaTimestamps(
+  priority: string,
+  now: Date
+): Promise<{
   slaResponseAt: Date;
   slaResolutionAt: Date;
-} {
-  const { response, resolution } = slaHoursForPriority(priority);
+}> {
+  const { responseHours, resolutionHours } = await slaTargetsFor(priority);
   return {
-    slaResponseAt: new Date(now.getTime() + response * 60 * 60 * 1000),
-    slaResolutionAt: new Date(now.getTime() + resolution * 60 * 60 * 1000),
+    slaResponseAt: new Date(now.getTime() + responseHours * 60 * 60 * 1000),
+    slaResolutionAt: new Date(now.getTime() + resolutionHours * 60 * 60 * 1000),
   };
 }
 

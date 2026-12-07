@@ -24,9 +24,13 @@ import {
   ShieldCheck,
   ShoppingCart,
   SlidersHorizontal,
+  Sparkles,
   Timer,
   Truck,
   Users,
+  BookOpenText,
+  Gauge,
+  ListOrdered,
 } from 'lucide-react';
 
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -69,6 +73,10 @@ import { OrgChartPage } from '@/features/hr/OrgChartPage';
 import { AccessControlPage } from '@/features/admin/AccessControlPage';
 import { ActivityLogPage } from '@/features/admin/ActivityLogPage';
 import { AdminSettingsPage } from '@/features/admin/settings/AdminSettingsPage';
+import { Intelligent2uPage } from '@/features/ai/Intelligent2uPage';
+import { KnowledgebasePage } from '@/features/ai/knowledgebase/KnowledgebasePage';
+import { PromptsPage } from '@/features/ai/prompts/PromptsPage';
+import { AiUsagePage } from '@/features/ai/usage/AiUsagePage';
 import { SettingsPage } from '@/features/account/digital-me/SettingsPage';
 // The Notifications page is parked (see the commented entry in APP_ROUTES).
 // Re-import it here — `NotificationsPage`, plus `Bell` from lucide — when that
@@ -90,12 +98,13 @@ import { ComponentShowcasePage } from '@/features/system/ComponentShowcasePage';
  * detail pages reached from a list, legacy redirects, the auth screens.
  */
 
-export type NavGroup = 'main' | 'mywork' | 'projects' | 'devops' | 'procurement' | 'hr' | 'admin';
+export type NavGroup = 'main' | 'mywork' | 'ai' | 'projects' | 'devops' | 'procurement' | 'hr' | 'admin';
 
 /** Groups render in this order; each one's label is the sidebar heading. */
 export const NAV_GROUPS: { key: NavGroup; label: string }[] = [
   { key: 'main', label: 'Main' },
   { key: 'mywork', label: 'My Work' },
+  { key: 'ai', label: 'AI Assistant' },
   { key: 'projects', label: 'Projects' },
   { key: 'devops', label: 'DevOps Operations' },
   { key: 'procurement', label: 'Finance & Procurement' },
@@ -173,6 +182,45 @@ export const APP_ROUTES: AppRoute[] = [
     path: 'helpdesk',
     element: <HelpdeskPage />,
     meta: { title: 'Ticket', nav: { group: 'mywork', label: 'Ticket', icon: Headphones } },
+  },
+  {
+    // Every user may use the AI assistant — like Ticket, it depends on being
+    // signed in, not on a role. Per-user usage limits are enforced server-side.
+    path: 'my-work/intelligent2u',
+    element: <Intelligent2uPage />,
+    meta: {
+      title: 'Intelligent2u',
+      nav: { group: 'mywork', label: 'Intelligent2u', icon: Sparkles },
+    },
+  },
+  // ── AI Assistant — the knowledgebase is what the assistant is "trained"
+  // on (RAG, not fine-tuning); prompts and usage are the other two surfaces.
+  {
+    path: 'ai/knowledgebase',
+    element: <KnowledgebasePage />,
+    meta: {
+      title: 'Knowledgebase',
+      permission: 'ai.knowledgebase.view',
+      nav: { group: 'ai', label: 'Knowledgebase', icon: BookOpenText },
+    },
+  },
+  {
+    path: 'ai/prompts',
+    element: <PromptsPage />,
+    meta: {
+      title: 'Prompts',
+      permission: 'ai.knowledgebase.manage',
+      nav: { group: 'ai', label: 'Prompts', icon: ListOrdered },
+    },
+  },
+  {
+    path: 'ai/usage',
+    element: <AiUsagePage />,
+    meta: {
+      title: 'AI Usage',
+      permission: 'ai.usage.view',
+      nav: { group: 'ai', label: 'Usage', icon: Gauge },
+    },
   },
   // HIDE THIS FIRST
   // {
@@ -477,6 +525,7 @@ export const APP_ROUTES: AppRoute[] = [
         'admin.settings.manage',
         'hr.org.manage',
         'helpdesk.ticket.manage',
+        'helpdesk.settings.manage',
       ],
       nav: { group: 'admin', label: 'Settings', icon: SlidersHorizontal },
     },

@@ -80,3 +80,14 @@ export const vendorQuoteUploadLimiter = makeLimiter({
   max: 30,
   message: "Too many uploads. Try again later.",
 });
+
+/**
+ * IP-level backstop for AI chat. The real per-user control is the DB-backed
+ * quota (services/aiQuota.service.ts) — this only stops one address from
+ * hammering the endpoint across many accounts.
+ */
+export const aiChatLimiter = makeLimiter({
+  windowMs: HOUR,
+  max: 120,
+  message: "Too many AI requests from this address. Try again later.",
+});

@@ -43,6 +43,8 @@ import approvalsRoutes from "./approvals.routes.js";
 import scopeRoutes from "./scope.routes.js";
 import costingRoutes from "./costing.routes.js";
 import procurementSummaryRoutes from "./procurementSummary.routes.js";
+import aiRoutes from "./ai.routes.js";
+import aiKbRoutes from "./aiKb.routes.js";
 
 const router = Router();
 
@@ -97,5 +99,10 @@ router.use("/tasks", taskRoutes);
 router.use("/timesheet", timesheetRoutes);
 router.use("/microsoft", microsoftRoutes);
 router.use("/references", referenceRoutes);
+
+// AI Assistant — chat for every user under /ai, Knowledgebase admin under
+// /ai/kb (mounted first so `/kb` never falls into a chat route).
+router.use("/ai/kb", aiKbRoutes);
+router.use("/ai", aiRoutes);
 
 export default router;

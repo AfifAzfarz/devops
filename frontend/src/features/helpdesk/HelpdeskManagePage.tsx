@@ -41,6 +41,7 @@ import {
   HelpdeskStats,
 } from '@/types';
 import toast from '@/lib/toast';
+import { formatSlaDuration, resolutionSlaStatus } from '@/lib/sla';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -106,6 +107,40 @@ function timeAgo(date: string) {
   if (diffHours < 24) return `${diffHours}h ago`;
   if (diffDays < 7) return `${diffDays}d ago`;
   return then.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/**
+ * The resolution promise at a glance. Closed tickets show whether the deadline
+ * was met; open ones count down (`3h left`) or up (`2h over`). The same helper
+ * drives the detail page, so the two screens can never disagree about a
+ * ticket that is a minute from breach.
+ */
+function SlaCell({ ticket }: { ticket: HelpdeskTicket }) {
+  const status = resolutionSlaStatus(ticket);
+  if (!status.deadline) {
+    return <span className="text-muted-foreground text-sm">—</span>;
+  }
+  if (status.state === 'met') {
+    return (
+      <Badge variant="outline" className="border-green-300 text-green-700 dark:border-green-700 dark:text-green-400">
+        Met
+      </Badge>
+    );
+  }
+  if (status.state === 'late') {
+    return (
+      <Badge variant="outline" className="border-red-300 text-red-700 dark:border-red-700 dark:text-red-400">
+        {formatSlaDuration(status)}
+      </Badge>
+    );
+  }
+  // Inside the window: amber once under a day, neutral with more room.
+  const soon = status.hoursRemaining <= 24;
+  return (
+    <span className={soon ? 'text-amber-600 dark:text-amber-400 text-sm' : 'text-muted-foreground text-sm'}>
+      {formatSlaDuration(status)}
+    </span>
+  );
 }
 
 // ── Main Component ──────────────────────────────────────────────────────────
@@ -346,6 +381,11 @@ export function HelpdeskManagePage() {
         ) : (
           <Badge variant="outline" className="text-orange-600">Unassigned</Badge>
         ),
+    },
+    {
+      key: 'sla',
+      header: 'SLA',
+      render: (ticket) => <SlaCell ticket={ticket} />,
     },
     {
       key: 'createdAt',
