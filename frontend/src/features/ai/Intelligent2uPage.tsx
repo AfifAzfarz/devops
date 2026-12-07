@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Dialog,
   DialogContent,
@@ -128,6 +129,8 @@ export function Intelligent2uPage() {
   const [editingTitle, setEditingTitle] = useState<number | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
   const [errorBanner, setErrorBanner] = useState('');
+  /** Conversation awaiting confirmation before deletion. */
+  const [deleting, setDeleting] = useState<{ id: number; title: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -216,6 +219,7 @@ export function Intelligent2uPage() {
         setMessages([]);
         setAttachments([]);
       }
+      setDeleting(null);
       queryClient.invalidateQueries({ queryKey: ['ai-conversations'] });
       toast.success('Conversation deleted');
     },
@@ -483,11 +487,7 @@ export function Intelligent2uPage() {
                         <button
                           type="button"
                           title="Delete conversation"
-                          onClick={() => {
-                            if (window.confirm('Delete this conversation?')) {
-                              deleteConversation.mutate(conversation.id);
-                            }
-                          }}
+                          onClick={() => setDeleting({ id: conversation.id, title: conversation.title })}
                           className="opacity-0 transition-opacity hover:text-red-600 group-hover:opacity-100"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -891,6 +891,23 @@ export function Intelligent2uPage() {
           </div>
         </div>
       </div>
+
+      {/* Delete confirmation — the shared destructive-action dialog, not a
+          browser confirm. The title is shown so the user knows which chat. */}
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title="Delete conversation?"
+        description={
+          <>
+            The chat <strong>{deleting?.title}</strong> and all of its messages
+            and attachments will be permanently removed. This cannot be undone.
+          </>
+        }
+        confirmLabel="Delete chat"
+        isConfirming={deleteConversation.isPending}
+        onConfirm={() => deleting && deleteConversation.mutate(deleting.id)}
+      />
 
       {/* Image / file viewer */}
       <Dialog open={Boolean(preview)} onOpenChange={(open) => !open && setPreview(null)}>

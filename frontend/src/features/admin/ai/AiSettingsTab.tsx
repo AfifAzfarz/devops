@@ -101,7 +101,7 @@ export function AiSettingsTab() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Bot className="h-4 w-4" />
-          AI gateway
+          AI Gateway
         </CardTitle>
         <CardDescription>
           The OpenAI-compatible endpoint on your GPU server. Everything here is
@@ -111,7 +111,9 @@ export function AiSettingsTab() {
       <CardContent className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="ai-base-url">Base URL (OpenAI-compatible)</Label>
+            <Label htmlFor="ai-base-url" className="dark:text-gray-400">
+              Base URL (OpenAI-compatible)
+            </Label>
             <Input
               id="ai-base-url"
               value={form.baseUrl}
@@ -126,7 +128,9 @@ export function AiSettingsTab() {
             </p>
           </div>
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="ai-embed-url">Embeddings endpoint</Label>
+            <Label htmlFor="ai-embed-url" className="dark:text-gray-400">
+              Embeddings endpoint
+            </Label>
             <Input
               id="ai-embed-url"
               value={form.embedBaseUrl}
@@ -140,7 +144,9 @@ export function AiSettingsTab() {
           </div>
           <div className="space-y-2 sm:col-span-2">
             <div className="flex items-baseline justify-between">
-              <Label htmlFor="ai-key">Gateway API key</Label>
+              <Label htmlFor="ai-key" className="dark:text-gray-400">
+                Gateway API key
+              </Label>
               {form.apiKeySet && (
                 <Badge variant="secondary" className="text-[10px] font-normal">
                   Stored {form.apiKeyHint}
@@ -166,7 +172,9 @@ export function AiSettingsTab() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="ai-chat-model">Chat model</Label>
+            <Label htmlFor="ai-chat-model" className="dark:text-gray-400">
+              Chat model
+            </Label>
             <Input
               id="ai-chat-model"
               value={form.chatModel}
@@ -176,7 +184,9 @@ export function AiSettingsTab() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="ai-vision-model">Vision model</Label>
+            <Label htmlFor="ai-vision-model" className="dark:text-gray-400">
+              Vision model
+            </Label>
             <Input
               id="ai-vision-model"
               value={form.visionModel}
@@ -186,7 +196,9 @@ export function AiSettingsTab() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="ai-embed-model">Embedding model</Label>
+            <Label htmlFor="ai-embed-model" className="dark:text-gray-400">
+              Embedding model
+            </Label>
             <Input
               id="ai-embed-model"
               value={form.embedModel}
@@ -196,7 +208,9 @@ export function AiSettingsTab() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="ai-embed-dim">Embedding dimension</Label>
+            <Label htmlFor="ai-embed-dim" className="dark:text-gray-400">
+              Embedding dimension
+            </Label>
             <Input
               id="ai-embed-dim"
               type="number"
@@ -259,7 +273,7 @@ export function AiSettingsTab() {
           </div>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+        <div className="flex flex-wrap justify-end gap-2 border-t dark:border-gray-800 pt-4">
           <Button
             variant="outline"
             onClick={() => test.mutate()}
