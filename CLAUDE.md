@@ -175,10 +175,10 @@ PO / DP → Payments (multiple partial payments; method-specific details)
   `scripts/export-snapshot.mjs` writes to `prisma/snapshot/data.json`; keep the
   `TABLES` list in sync with new models (and mirror it in
   `prisma/restore-snapshot.ts`).
-- Production update after `git pull`: rebuild images
-  (`docker compose up -d --build`), apply schema changes
-  (`npx prisma db push` with the production `DATABASE_URL`), then restore the
-  snapshot with `docker compose exec backend node dist-seed/prisma/seed.js`.
+- Production update after `git pull`: `bash scripts/deploy-update.sh`.
+  That builds images, runs `prisma db push` before the new API starts, and
+  upserts new grants. Never run the snapshot seed (`db:seed:built`) on a live
+  database — it clears every table. Seed is only for a brand-new database.
 - Local dev DB override:
   `DATABASE_URL="postgresql://devops:devops123@localhost:5432/devops?schema=public"`.
   Docker images are built, not volume-mounted: rebuilding is required after

@@ -31,6 +31,8 @@ import {
   BookOpenText,
   Gauge,
   ListOrdered,
+  BriefcaseBusiness,
+  UserPlus,
 } from 'lucide-react';
 
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -70,6 +72,9 @@ import { InternalProjectListPage } from '@/features/procurement/InternalProjectL
 import { UsersPage } from '@/features/hr/UsersPage';
 import { UserDetailPage } from '@/features/hr/UserDetailPage';
 import { OrgChartPage } from '@/features/hr/OrgChartPage';
+import { PositionsPage } from '@/features/hr/PositionsPage';
+import { HiringPage } from '@/features/hr/hiring/HiringPage';
+import { HiringRequestDetailPage } from '@/features/hr/hiring/HiringRequestDetailPage';
 import { AccessControlPage } from '@/features/admin/AccessControlPage';
 import { ActivityLogPage } from '@/features/admin/ActivityLogPage';
 import { AdminSettingsPage } from '@/features/admin/settings/AdminSettingsPage';
@@ -83,6 +88,7 @@ import { SettingsPage } from '@/features/account/digital-me/SettingsPage';
 // block is switched back on.
 import { ForbiddenPage } from '@/features/system/ForbiddenPage';
 import { ComponentShowcasePage } from '@/features/system/ComponentShowcasePage';
+import { SetupPasswordPage } from '@/features/auth/SetupPasswordPage';
 
 /**
  * The route table.
@@ -108,7 +114,7 @@ export const NAV_GROUPS: { key: NavGroup; label: string }[] = [
   { key: 'projects', label: 'Projects' },
   { key: 'devops', label: 'DevOps Operations' },
   { key: 'procurement', label: 'Finance & Procurement' },
-  { key: 'hr', label: 'People' },
+  { key: 'hr', label: 'Human Resources' },
   { key: 'admin', label: 'Administration' },
 ];
 
@@ -496,6 +502,32 @@ export const APP_ROUTES: AppRoute[] = [
       nav: { group: 'hr', label: 'Org Chart', icon: Network },
     },
   },
+  {
+    path: 'hr/positions',
+    element: <PositionsPage />,
+    meta: {
+      title: 'Positions',
+      anyOf: ['hr.org.manage', 'hr.position.manage'],
+      nav: { group: 'hr', label: 'Positions', icon: BriefcaseBusiness },
+    },
+  },
+  {
+    path: 'hr/hiring',
+    element: <HiringPage />,
+    meta: {
+      title: 'Hiring',
+      anyOf: ['hr.hiring.request.create', 'hr.hiring.request.view', 'hr.hiring.manage'],
+      nav: { group: 'hr', label: 'Hiring', icon: UserPlus },
+    },
+  },
+  {
+    path: 'hr/hiring/:id',
+    element: <HiringRequestDetailPage />,
+    meta: {
+      title: 'Hiring request',
+      anyOf: ['hr.hiring.request.view', 'hr.hiring.manage'],
+    },
+  },
 
   // ── Administration ──────────────────────────────────────────────────────
   {
@@ -607,6 +639,7 @@ export const LEGACY_REDIRECTS: { from: string; to: string }[] = [
 export const AUTH_ROUTES: AppRoute[] = [
   { path: '/login', element: <LoginPage />, meta: { title: 'Sign in' } },
   { path: '/register', element: <RegisterPage />, meta: { title: 'Create account' } },
+  { path: '/setup-password/:token', element: <SetupPasswordPage />, meta: { title: 'Set up account' } },
 ];
 
 /**

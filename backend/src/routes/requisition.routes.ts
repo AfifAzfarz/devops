@@ -150,6 +150,7 @@ router.get(
                     name: true,
                     email: true,
                     position: { select: { name: true } },
+                    jobTitle: { select: { name: true } },
                   },
                 },
               },

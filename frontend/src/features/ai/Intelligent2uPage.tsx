@@ -706,22 +706,20 @@ export function Intelligent2uPage() {
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !busy) {
+                      if (e.key === 'Enter') {
                         e.preventDefault();
                         void send();
                       }
                     }}
                     placeholder="How can I help you today?"
                     className="w-full bg-transparent px-1 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-                    disabled={busy}
                   />
                   <div className="flex items-center gap-2 pt-1">
                     <button
                       type="button"
                       title="Attach documents, images or code"
                       onClick={() => document.getElementById('ai-files')?.click()}
-                      disabled={busy}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                       <Plus className="h-4 w-4" />
                     </button>
@@ -842,7 +840,6 @@ export function Intelligent2uPage() {
                     placeholder="Ask a question, or paste code here…  (Enter to send, Shift+Enter for a new line)"
                     spellCheck={false}
                     className="block max-h-72 min-h-[96px] w-full resize-y bg-transparent px-4 py-3 font-mono text-[13px] leading-relaxed text-foreground placeholder:font-sans placeholder:text-xs placeholder:text-muted-foreground focus:outline-none"
-                    disabled={busy}
                   />
 
                   <div className="flex items-center gap-2 border-t border-border/40 px-3 py-2">
@@ -850,8 +847,7 @@ export function Intelligent2uPage() {
                       type="button"
                       title="Attach documents, images or code (max 5, 15MB each)"
                       onClick={() => document.getElementById('ai-files')?.click()}
-                      disabled={busy}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                       <Paperclip className="h-4 w-4" />
                     </button>

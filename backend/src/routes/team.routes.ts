@@ -160,6 +160,7 @@ router.get(
                   email: true,
                   isActive: true,
                   position: { select: { name: true } },
+                  jobTitle: { select: { name: true } },
                   department: { select: { name: true } },
                 },
               },

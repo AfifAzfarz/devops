@@ -8,7 +8,15 @@ import { logActivity } from "../middleware/activity.js";
 import prisma from "../config/database.js";
 import { can } from "../rbac/effective.js";
 import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from "../lib/errors.js";
-import { EMPLOYEE_REF_TYPE, TICKET_EXTERNAL_REF_TYPE, TICKET_REF_TYPE, ensureReferenceConfig, formatReferenceNumber } from "../lib/numberGenerator.js";
+import {
+  EMPLOYEE_REF_TYPE,
+  TICKET_EXTERNAL_REF_TYPE,
+  TICKET_REF_TYPE,
+  HIRING_REQUEST_REF_TYPE,
+  HIRING_APPLICATION_REF_TYPE,
+  ensureReferenceConfig,
+  formatReferenceNumber,
+} from "../lib/numberGenerator.js";
 import { getSlaMatrix, saveSlaMatrix } from "../services/helpdeskSlaSettings.service.js";
 import {
   AI_SETTING_GROUP,
@@ -126,6 +134,7 @@ const aiSettingsSchema = z.object({
   visionModel: z.string().max(200),
   embedModel: z.string().min(1).max(200),
   embeddingDim: z.number().int().min(64).max(4096),
+  temperature: z.number().min(0).max(2),
   defaultHourlyLimit: z.number().int().positive(),
   defaultDailyTokenLimit: z.number().int().positive(),
 });
@@ -159,6 +168,7 @@ router.put(
         { key: "ai_gateway.visionModel", value: body.visionModel, group: AI_SETTING_GROUP },
         { key: "ai_gateway.embedModel", value: body.embedModel, group: AI_SETTING_GROUP },
         { key: "ai_gateway.embeddingDim", value: body.embeddingDim, group: AI_SETTING_GROUP },
+        { key: "ai_gateway.temperature", value: body.temperature, group: AI_SETTING_GROUP },
         { key: "ai_gateway.defaultHourlyLimit", value: body.defaultHourlyLimit, group: AI_SETTING_GROUP },
         { key: "ai_gateway.defaultDailyTokenLimit", value: body.defaultDailyTokenLimit, group: AI_SETTING_GROUP },
       ];
@@ -739,6 +749,10 @@ router.get(
       // opens the page, whether or not the deploy re-ran the seeder.
       await ensureReferenceConfig(TICKET_REF_TYPE);
       await ensureReferenceConfig(TICKET_EXTERNAL_REF_TYPE);
+      // Hiring issue numbers are self-seeding too: a restored database must
+      // show the two series before the first request/application is created.
+      await ensureReferenceConfig(HIRING_REQUEST_REF_TYPE);
+      await ensureReferenceConfig(HIRING_APPLICATION_REF_TYPE);
 
       const configs = await prisma.referenceNumberConfig.findMany({
         orderBy: { refType: "asc" },
@@ -769,7 +783,7 @@ router.get(
 router.put(
   "/numbering/:refType",
   authenticate,
-  requirePermission("admin.settings.manage", "procurement.settings.manage"),
+  requirePermission("admin.settings.manage", "procurement.settings.manage", "hr.hiring.manage"),
   validate(updateNumberingSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
@@ -809,9 +823,11 @@ const approvalPolicySchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(500).optional().nullable(),
   module: z
-    .enum(["requisition", "purchase-order", "direct-purchase", "payment"])
+    .enum(["requisition", "purchase-order", "direct-purchase", "payment", "hiring"])
     .optional(),
   budgetType: z.string().max(50).optional().nullable(),
+  // Chain length for policies with no amount tiers (hiring without a salary estimate).
+  defaultRequiredApprovals: z.number().int().min(1).max(10).nullable().optional(),
   division: z.string().max(50).optional().nullable(),
   isActive: z.boolean().optional(),
   tiers: z
@@ -822,7 +838,7 @@ const approvalPolicySchema = z.object({
         requiredApprovals: z.number().int().min(1).max(10),
       })
     )
-    .min(1),
+    .min(0),
   approverIds: z.array(z.number().int()).min(1),
 });
 

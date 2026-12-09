@@ -17,6 +17,10 @@ import { Label } from '@/components/ui/label';
 import { FormDialog } from '@/components/ui/form-dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { useReferenceData, toSelectOptions } from '@/hooks/useReferenceData';
+import { sanitizeRichTextHtml } from '@/lib/sanitizeHtml';
 import apiClient from '@/api/client';
 
 /**
@@ -34,7 +38,9 @@ import apiClient from '@/api/client';
 export interface PositionRecord {
   id: number;
   name: string;
+  gradeCode: string | null;
   gradeLevel: number | null;
+  jobDescriptionHtml: string | null;
   /** Present on the list response only — how many people hold it. */
   _count?: { employees: number };
 }
@@ -48,6 +54,11 @@ export function PositionsPanel() {
   const [editing, setEditing] = useState<PositionRecord | null>(null);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<PositionRecord | null>(null);
+  const { data: grades = [] } = useReferenceData('job_grade');
+  const gradeLabel = (position: PositionRecord) => {
+    const code = position.gradeCode ?? (position.gradeLevel != null ? `G${position.gradeLevel}` : '');
+    return grades.find((grade) => grade.value === code)?.label ?? (code || 'Not set');
+  };
 
   const { data: positions = [], isLoading } = useQuery({
     queryKey: ['positions'],
@@ -100,8 +111,7 @@ export function PositionsPanel() {
         <div>
           <h3 className="text-sm font-semibold dark:text-gray-300 text-gray-800">Positions</h3>
           <p className="text-xs text-muted-foreground">
-            Job titles available on an employee&apos;s HR record. Grade level is optional and orders
-            seniority where a workflow needs it.
+            Job titles, grades and job descriptions used by the HR record and hiring openings.
           </p>
         </div>
         <Button size="sm" onClick={() => setAdding(true)}>
@@ -134,6 +144,7 @@ export function PositionsPanel() {
             <TableRow>
               <TableHead className="pl-4">Name</TableHead>
               <TableHead className="w-32">Grade</TableHead>
+              <TableHead className="w-28">Job description</TableHead>
               <TableHead className="w-32">Employees</TableHead>
               <TableHead className="pr-4 text-right">Actions</TableHead>
             </TableRow>
@@ -143,13 +154,16 @@ export function PositionsPanel() {
               <TableRow key={position.id}>
                 <TableCell className="pl-4 font-medium dark:text-gray-400 text-gray-800">{position.name}</TableCell>
                 <TableCell>
-                  {position.gradeLevel != null ? (
-                    <Badge variant="outline" className="font-mono font-normal dark:text-gray-400 text-gray-800">
-                      G{position.gradeLevel}
+                  {position.gradeCode || position.gradeLevel != null ? (
+                    <Badge variant="outline" className="font-normal dark:text-gray-400 text-gray-800">
+                      {gradeLabel(position)}
                     </Badge>
                   ) : (
                     <span className="text-xs text-muted-foreground">Not set</span>
                   )}
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {sanitizeRichTextHtml(position.jobDescriptionHtml) ? 'Written' : '—'}
                 </TableCell>
                 <TableCell className="tabular-nums text-muted-foreground">
                   <span className="dark:text-gray-400 text-gray-800">{position._count?.employees ?? 0}</span>
@@ -191,15 +205,18 @@ export function PositionsPanel() {
 
 function PositionDialog({ item, onClose }: { item: PositionRecord | null; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const { data: grades = [] } = useReferenceData('job_grade');
   const [name, setName] = useState(item?.name ?? '');
-  const [grade, setGrade] = useState(item?.gradeLevel != null ? String(item.gradeLevel) : '');
+  const [grade, setGrade] = useState(item?.gradeCode ?? '');
+  const [description, setDescription] = useState(item?.jobDescriptionHtml ?? '');
 
   const mutation = useMutation({
     mutationFn: async () => {
       const payload = {
         name: name.trim(),
         // '' clears the grade back to null rather than storing 0.
-        gradeLevel: grade.trim() === '' ? null : Number(grade),
+        gradeCode: grade.trim() === '' ? null : grade,
+        jobDescriptionHtml: description || null,
       };
       if (item) return apiClient.put(`/references/positions/${item.id}`, payload);
       return apiClient.post('/references/positions', payload);
@@ -242,17 +259,32 @@ function PositionDialog({ item, onClose }: { item: PositionRecord | null; onClos
         />
       </div>
       <div className="space-y-2">
-        <Label>Grade level</Label>
-        <Input
-          type="number"
-          min={1}
-          max={99}
-          value={grade}
-          onChange={(e) => setGrade(e.target.value)}
-          placeholder="Optional — e.g. 4"
+        <Label>Grade</Label>
+        <Select value={grade || undefined} onValueChange={setGrade}>
+          <SelectTrigger>
+            <SelectValue placeholder="No grade" />
+          </SelectTrigger>
+          <SelectContent>
+            {toSelectOptions(grades).map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          Grades are maintained under Settings → Reference data.
+        </p>
+      </div>
+      <div className="space-y-2">
+        <Label>Job description</Label>
+        <RichTextEditor
+          value={description}
+          onChange={setDescription}
+          placeholder="Describe the role, responsibilities and requirements..."
         />
         <p className="text-xs text-muted-foreground">
-          Higher is more senior. Leave blank if grades are not used.
+          Shown on the public careers page when this position is hired.
         </p>
       </div>
     </FormDialog>

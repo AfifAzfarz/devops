@@ -11,6 +11,7 @@ import {
   Building2,
   Timer,
   Bot,
+  BriefcaseBusiness,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -21,6 +22,7 @@ import {
   ReferenceDataTab,
 } from '@/features/admin/ProcurementSettingsPage';
 import { HelpdeskPortalSettingsPage } from '@/features/admin/helpdeskPortal/HelpdeskPortalSettingsPage';
+import { CareersPortalSettingsTab } from '@/features/admin/careers/CareersPortalSettingsTab';
 import { SlaSettingsTab } from '@/features/admin/helpdeskPortal/SlaSettingsTab';
 import { AiSettingsTab } from '@/features/admin/ai/AiSettingsTab';
 import { CompanySettingsTab } from '@/features/admin/settings/CompanySettingsTab';
@@ -47,6 +49,7 @@ const TAB_KEYS = [
   'helpdesk-sla',
   'ai',
   'helpdesk-portal',
+  'careers-portal',
 ] as const;
 
 type TabKey = (typeof TAB_KEYS)[number];
@@ -97,6 +100,7 @@ const TAB_PERMISSION: Record<TabKey, string | string[] | null> = {
   // the same reasoning that keeps the route `superAdminOnly`. `null` here
   // means "superadmin only", resolved separately in the visibility filter.
   'helpdesk-portal': null,
+  'careers-portal': null,
 };
 
 const DEFAULT_TAB: TabKey = 'approval-policies';
@@ -193,6 +197,11 @@ export function AdminSettingsPage() {
               <Globe className="h-3.5 w-3.5" /> Helpdesk Portal
             </TabsTrigger>
           )}
+          {visible('careers-portal') && (
+            <TabsTrigger value="careers-portal" className="gap-2">
+              <BriefcaseBusiness className="h-3.5 w-3.5" /> Careers Portal
+            </TabsTrigger>
+          )}
           {showOther && (
             <>
               {visible('approval-policies') && (
@@ -263,6 +272,12 @@ export function AdminSettingsPage() {
         {showPortal && (
           <TabsContent value="helpdesk-portal" className="mt-4">
             <HelpdeskPortalSettingsPage />
+          </TabsContent>
+        )}
+
+        {visible('careers-portal') && (
+          <TabsContent value="careers-portal" className="mt-4">
+            <CareersPortalSettingsTab />
           </TabsContent>
         )}
       </Tabs>

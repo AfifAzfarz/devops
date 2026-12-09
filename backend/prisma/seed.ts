@@ -4,7 +4,12 @@ import { PERMISSION_CATALOG, ROLE_PRESETS, resolvePresetPermissions } from "../s
 import { MODEL_USER } from "../src/rbac/effective.js";
 import { snapshotExists, clearAll, restoreSnapshot } from "./restore-snapshot.js";
 import { renumberRequisitions } from "../src/lib/requisitionNumbering.js";
-import { TICKET_EXTERNAL_REF_TYPE, ensureReferenceConfig } from "../src/lib/numberGenerator.js";
+import {
+  TICKET_EXTERNAL_REF_TYPE,
+  HIRING_REQUEST_REF_TYPE,
+  HIRING_APPLICATION_REF_TYPE,
+  ensureReferenceConfig,
+} from "../src/lib/numberGenerator.js";
 
 const prisma = new PrismaClient();
 
@@ -120,6 +125,124 @@ async function ensureTicketExternalNumbering() {
 }
 
 /**
+ * The snapshot predates hiring entirely. Grant the new HR capabilities to the
+ * same role presets that own HR and request personnel, so a fresh deployment
+ * has a usable Positions/Hiring menu without manual access-control work.
+ */
+const HIRING_PERMISSIONS: Record<string, string[]> = {
+  "hr.position.manage": ["hr-manager"],
+  "hr.hiring.request.create": ["hr-manager", "department-head", "project-manager-officer"],
+  "hr.hiring.request.view": ["hr-manager", "department-head", "project-manager-officer"],
+  "hr.hiring.manage": ["hr-manager"],
+  "hr.applicant.view": ["hr-manager"],
+};
+
+async function ensureHiringPermissions() {
+  for (const [name, roleNames] of Object.entries(HIRING_PERMISSIONS)) {
+    const isDangerous = name === "hr.applicant.view";
+    const permission = await prisma.permission.upsert({
+      where: { name },
+      update: { guardName: "web", group: "HR", isDangerous, supportsScope: false },
+      create: {
+        name,
+        guardName: "web",
+        group: "HR",
+        description: name.replace(/\./g, " "),
+        isDangerous,
+        supportsScope: false,
+      },
+    });
+    for (const roleName of roleNames) {
+      const role = await prisma.role.findUnique({ where: { name: roleName }, select: { id: true } });
+      if (!role) continue;
+      await prisma.roleHasPermission.upsert({
+        where: { permissionId_roleId: { permissionId: permission.id, roleId: role.id } },
+        update: {},
+        create: { permissionId: permission.id, roleId: role.id, scope: "all" },
+      });
+    }
+  }
+}
+
+const HIRING_REFERENCE: {
+  group: string;
+  value: string;
+  label: string;
+  sortOrder: number;
+  metadata?: Record<string, unknown>;
+}[] = [
+  { group: "job_grade", value: "G1", label: "Grade 1", sortOrder: 1, metadata: { numericRank: 1 } },
+  { group: "job_grade", value: "G2", label: "Grade 2", sortOrder: 2, metadata: { numericRank: 2 } },
+  { group: "job_grade", value: "G3", label: "Grade 3", sortOrder: 3, metadata: { numericRank: 3 } },
+  { group: "job_grade", value: "G4", label: "Grade 4", sortOrder: 4, metadata: { numericRank: 4 } },
+  { group: "job_grade", value: "G5", label: "Grade 5", sortOrder: 5, metadata: { numericRank: 5 } },
+  ...["draft", "submitted", "under_review", "approved", "rejected", "preparing", "published", "closed", "cancelled"].map(
+    (value, index) => ({
+      group: "status_hiring",
+      value,
+      label: value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
+      sortOrder: index + 1,
+    })
+  ),
+  ...["submitted", "under_review", "shortlisted", "rejected", "hired"].map((value, index) => ({
+    group: "status_application",
+    value,
+    label: value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
+    sortOrder: index + 1,
+  })),
+];
+
+async function ensureHiringReferenceData() {
+  for (const item of HIRING_REFERENCE) {
+    const { group, value, ...rest } = item;
+    await prisma.referenceData.upsert({
+      where: { group_value: { group, value } },
+      update: { ...rest, isActive: true },
+      create: { group, value, ...rest, isActive: true },
+    });
+  }
+}
+
+async function ensureHiringNumbering() {
+  await ensureReferenceConfig(HIRING_REQUEST_REF_TYPE);
+  await ensureReferenceConfig(HIRING_APPLICATION_REF_TYPE);
+}
+
+/** A restored database predates hiring policies; give it a working default chain. */
+async function ensureHiringApprovalPolicy() {
+  const existing = await prisma.approvalPolicy.findFirst({
+    where: { module: "hiring", division: null, deletedAt: null },
+    select: { id: true },
+  });
+  const policy =
+    existing ??
+    (await prisma.approvalPolicy.create({
+      data: {
+        name: "Default Hiring Approval",
+        description: "Single approver for hiring requests without a salary estimate",
+        module: "hiring",
+        defaultRequiredApprovals: 1,
+        isActive: true,
+      },
+      select: { id: true },
+    }));
+  if ((await prisma.approvalAssignment.count({ where: { policyId: policy.id } })) > 0) return;
+
+  const approver = await prisma.user.findFirst({
+    where: {
+      isActive: true,
+      modelHasRoles: { some: { role: { name: "super-admin" } } },
+    },
+    select: { id: true },
+  });
+  if (approver) {
+    await prisma.approvalAssignment.create({
+      data: { policyId: policy.id, userId: approver.id, sortOrder: 1 },
+    });
+  }
+}
+
+/**
  * AI Assistant permissions, restored databases arriving from before the
  * feature existed. `devops-team-lead` gets the full set (the helpdesk-lead
  * precedent); `devops-assistant-team-lead` can read the knowledgebase.
@@ -224,7 +347,37 @@ async function ensureDefaultKbPrompt() {
   });
 }
 
+/**
+ * Additive updates for a database that is already live.
+ *
+ * Upserts permissions, reference rows and numbering configs that a pull may
+ * have introduced. Never clears tables, never restores the snapshot, and never
+ * renumbers existing documents.
+ */
+async function ensureLiveUpdates() {
+  console.log("Live ensure: adding missing reference data and grants. Existing rows are kept.");
+  await ensureBudgetStatuses();
+  await ensureProcurementSummaryPermission();
+  await ensureHelpdeskSettingsPermission();
+  await ensureTicketExternalNumbering();
+  await ensureHiringPermissions();
+  await ensureHiringReferenceData();
+  await ensureHiringNumbering();
+  await ensureHiringApprovalPolicy();
+  await ensureAiPermissions();
+  await ensureAiVectorSupport();
+  await ensureDefaultKbPrompt();
+  console.log("Live ensure complete.");
+}
+
 async function main() {
+  // Production updates set this. It must be checked before the snapshot branch,
+  // which wipes every table.
+  if (process.env.SEED_MODE === "ensure") {
+    await ensureLiveUpdates();
+    return;
+  }
+
   // ── Snapshot mode (default) ─────────────────────────────────────────────
   //
   // prisma/snapshot/data.json is a verbatim export of the live system, taken
@@ -244,6 +397,10 @@ async function main() {
     await ensureProcurementSummaryPermission();
     await ensureHelpdeskSettingsPermission();
     await ensureTicketExternalNumbering();
+    await ensureHiringPermissions();
+    await ensureHiringReferenceData();
+    await ensureHiringNumbering();
+    await ensureHiringApprovalPolicy();
     // AI Assistant: grants, pgvector, and one default prompt — a restored
     // database predates all three.
     await ensureAiPermissions();
@@ -1360,7 +1517,10 @@ async function main() {
   // ── Reference Data (Dropdowns) ─────────────────────────────────────────
   console.log("Seeding reference data...");
 
-  const referenceDataGroups: Record<string, { value: string; label: string; sortOrder: number }[]> = {
+  const referenceDataGroups: Record<
+    string,
+    { value: string; label: string; sortOrder: number; metadata?: Record<string, unknown> }[]
+  > = {
     budget_type: [
       { value: "project", label: "Project", sortOrder: 1 },
       { value: "department", label: "Department", sortOrder: 2 },
@@ -1688,14 +1848,30 @@ async function main() {
       { value: "completed", label: "Completed", sortOrder: 4 },
       { value: "cancelled", label: "Cancelled", sortOrder: 5 },
     ],
+    job_grade: HIRING_REFERENCE.filter((item) => item.group === "job_grade").map(({ value, label, sortOrder, metadata }) => ({
+      value, label, sortOrder, metadata,
+    })),
+    status_hiring: HIRING_REFERENCE.filter((item) => item.group === "status_hiring").map(({ value, label, sortOrder }) => ({
+      value, label, sortOrder,
+    })),
+    status_application: HIRING_REFERENCE.filter((item) => item.group === "status_application").map(({ value, label, sortOrder }) => ({
+      value, label, sortOrder,
+    })),
   };
 
   for (const [group, items] of Object.entries(referenceDataGroups)) {
     for (const item of items) {
       await prisma.referenceData.upsert({
         where: { group_value: { group, value: item.value } },
-        update: { label: item.label, sortOrder: item.sortOrder },
-        create: { group, value: item.value, label: item.label, sortOrder: item.sortOrder },
+        update: { label: item.label, sortOrder: item.sortOrder, metadata: item.metadata, isActive: true },
+        create: {
+          group,
+          value: item.value,
+          label: item.label,
+          sortOrder: item.sortOrder,
+          metadata: item.metadata,
+          isActive: true,
+        },
       });
     }
   }
@@ -1729,6 +1905,8 @@ async function main() {
     // (portal). Both are editable under Settings → Numbering.
     { refType: "ticket", prefix: "HD", separator: "-", yearFormat: "NONE", digitPadding: 4 },
     { refType: "ticket_external", prefix: "EXT", separator: "-", yearFormat: "NONE", digitPadding: 4 },
+    { refType: HIRING_REQUEST_REF_TYPE, prefix: "HRR", separator: "-", yearFormat: "YYYY", digitPadding: 4 },
+    { refType: HIRING_APPLICATION_REF_TYPE, prefix: "HIR", separator: "-", yearFormat: "YYYY", digitPadding: 4 },
   ];
 
   for (const config of numberConfigs) {
@@ -1781,6 +1959,25 @@ async function main() {
         { policyId: defaultPolicy.id, userId: admin.id, sortOrder: 1 },
         { policyId: defaultPolicy.id, userId: devopsAdmin.id, sortOrder: 2 },
       ],
+    });
+  }
+
+  // Hiring has no amount by default: `defaultRequiredApprovals` supplies the
+  // chain length when a requester omits the optional salary estimate.
+  const hiringPolicy =
+    (await prisma.approvalPolicy.findFirst({ where: { module: "hiring", division: null } })) ??
+    (await prisma.approvalPolicy.create({
+      data: {
+        name: "Default Hiring Approval",
+        description: "Single approver for hiring requests without a salary estimate",
+        module: "hiring",
+        defaultRequiredApprovals: 1,
+        isActive: true,
+      },
+    }));
+  if ((await prisma.approvalAssignment.count({ where: { policyId: hiringPolicy.id } })) === 0) {
+    await prisma.approvalAssignment.create({
+      data: { policyId: hiringPolicy.id, userId: admin.id, sortOrder: 1 },
     });
   }
 

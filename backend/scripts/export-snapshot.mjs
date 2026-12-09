@@ -26,7 +26,7 @@ const snapshotDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
  */
 const TABLES = [
   // ── Org master data ──
-  "department", "unit", "position", "employmentType", "projectType", "projectRole",
+  "department", "unit", "position", "jobTitle", "employmentType", "projectType", "projectRole",
   // ── RBAC ──
   "permission", "role", "roleHasPermission", "modelHasRole", "modelHasPermission",
   // ── People & teams ──
@@ -56,6 +56,8 @@ const TABLES = [
   "goodsReceipt", "goodsReceiptItem", "payment", "paymentAttachment", "asset",
   // ── Helpdesk ──
   "helpdeskTicket", "helpdeskComment", "helpdeskAttachment", "helpdeskPortalSession",
+  // ── Hiring ──
+  "careerPortalSession", "hiringRequest", "hiringApplication",
   // ── AI Assistant ──
   "aiConversation", "aiMessage", "aiAttachment", "kbDocument", "kbChunk", "kbPrompt", "aiUsageLog",
   // ── Cross-cutting ──

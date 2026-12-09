@@ -37,6 +37,8 @@ interface User {
   roles: Array<{ id: number; name: string; level?: number; color?: string | null }>;
   department?: { id: number; name: string; code?: string } | null;
   unit?: { id: number; name: string; code?: string | null } | null;
+  jobTitle?: { id: number; name: string } | null;
+  position?: { id: number; name: string; gradeCode?: string | null; gradeLevel?: number | null } | null;
   directManager?: { id: number; name: string } | null;
 }
 
@@ -215,6 +217,22 @@ export function UsersPage() {
       className: 'min-w-[220px]',
       headerClassName: 'min-w-[220px]',
       skeletonClassName: 'h-10 w-10 rounded-full',
+    },
+    {
+      key: 'placement',
+      header: 'Job title / Position',
+      render: (user) => (
+        <div className="min-w-0">
+          <p className="truncate text-sm">{user.jobTitle?.name ?? <span className="text-xs text-muted-foreground">No job title</span>}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {[user.position?.name, user.position?.gradeCode ?? (user.position?.gradeLevel != null ? `G${user.position.gradeLevel}` : null)]
+              .filter(Boolean)
+              .join(' · ') || 'No position'}
+          </p>
+        </div>
+      ),
+      sortValue: (user) => user.jobTitle?.name ?? user.position?.name ?? null,
+      sortable: true,
     },
     {
       key: 'roles',

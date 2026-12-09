@@ -11,7 +11,10 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-const referenceDataGroups: Record<string, { value: string; label: string; sortOrder: number }[]> = {
+const referenceDataGroups: Record<
+  string,
+  { value: string; label: string; sortOrder: number; metadata?: Record<string, unknown> }[]
+> = {
   budget_type: [
     { value: "project", label: "Project", sortOrder: 1 },
     { value: "department", label: "Department", sortOrder: 2 },
@@ -131,6 +134,22 @@ const referenceDataGroups: Record<string, { value: string; label: string; sortOr
     { value: "programme", label: "Programme", sortOrder: 3 },
     { value: "others", label: "Others", sortOrder: 4 },
   ],
+  job_grade: [1, 2, 3, 4, 5].map((rank) => ({
+    value: `G${rank}`,
+    label: `Grade ${rank}`,
+    sortOrder: rank,
+    metadata: { numericRank: rank },
+  })),
+  status_hiring: ["draft", "submitted", "under_review", "approved", "rejected", "preparing", "published", "closed", "cancelled"].map((value, index) => ({
+    value,
+    label: value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
+    sortOrder: index + 1,
+  })),
+  status_application: ["submitted", "under_review", "shortlisted", "rejected", "hired"].map((value, index) => ({
+    value,
+    label: value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
+    sortOrder: index + 1,
+  })),
 };
 
 const numberConfigs = [
@@ -142,6 +161,8 @@ const numberConfigs = [
   { refType: "grn", prefix: "GRN", separator: "-", yearFormat: "YYYY" as const, digitPadding: 5 },
   { refType: "pay", prefix: "PAY", separator: "-", yearFormat: "YYYY" as const, digitPadding: 5 },
   { refType: "asset", prefix: "ASSET", separator: "-", yearFormat: "YYYY" as const, digitPadding: 5 },
+  { refType: "hiring_request", prefix: "HRR", separator: "-", yearFormat: "YYYY" as const, digitPadding: 4 },
+  { refType: "hiring_application", prefix: "HIR", separator: "-", yearFormat: "YYYY" as const, digitPadding: 4 },
 ];
 
 async function main() {
@@ -149,8 +170,15 @@ async function main() {
     for (const item of items) {
       await prisma.referenceData.upsert({
         where: { group_value: { group, value: item.value } },
-        update: { label: item.label, sortOrder: item.sortOrder },
-        create: { group, value: item.value, label: item.label, sortOrder: item.sortOrder },
+        update: { label: item.label, sortOrder: item.sortOrder, metadata: item.metadata, isActive: true },
+        create: {
+          group,
+          value: item.value,
+          label: item.label,
+          sortOrder: item.sortOrder,
+          metadata: item.metadata,
+          isActive: true,
+        },
       });
     }
   }

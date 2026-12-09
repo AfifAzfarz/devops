@@ -295,6 +295,7 @@ export interface AiGatewayPublicConfig {
   visionModel: string;
   embedModel: string;
   embeddingDim: number;
+  temperature: number;
   defaultHourlyLimit: number;
   defaultDailyTokenLimit: number;
   apiKeySet: boolean;

@@ -209,6 +209,8 @@ export function OrgChartPage() {
         node.name.toLowerCase().includes(needle) ||
         node.email.toLowerCase().includes(needle) ||
         (node.positionName ?? '').toLowerCase().includes(needle) ||
+        (node.jobTitleName ?? '').toLowerCase().includes(needle) ||
+        (node.gradeCode ?? '').toLowerCase().includes(needle) ||
         (node.departmentName ?? '').toLowerCase().includes(needle)
     );
   }, [tree, search]);
@@ -493,8 +495,13 @@ export function OrgChartPage() {
                               {node.name}
                             </p>
                             <p className="truncate text-[11px] text-muted-foreground">
-                              {node.positionName ?? node.departmentName ?? 'No position'}
+                              {node.jobTitleName ?? node.positionName ?? node.departmentName ?? 'No job title'}
                             </p>
+                            {(node.positionName || node.gradeCode) && (
+                              <p className="truncate text-[10px] text-muted-foreground">
+                                {[node.positionName, node.gradeCode].filter(Boolean).join(' · ')}
+                              </p>
+                            )}
                           </div>
                         </div>
                         <div className="mt-1.5 flex items-center gap-1 overflow-hidden">
@@ -605,7 +612,7 @@ export function OrgChartPage() {
             </SheetTitle>
             {selected && (
               <SheetDescription>
-                {selected.positionName ?? selected.departmentName ?? 'No position assigned'}
+                {[selected.jobTitleName, selected.positionName, selected.gradeCode].filter(Boolean).join(' · ') || 'No job title or position'}
               </SheetDescription>
             )}
           </SheetHeader>

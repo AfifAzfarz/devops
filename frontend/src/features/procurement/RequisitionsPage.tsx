@@ -691,7 +691,7 @@ function RequisitionViewDialog({
                   {chainApprovals.map((approval, index) => (
                     <div key={approval.id}>
                       <div className="text-xs text-gray-600 mb-1">
-                        {index + 1}. {approval.approver?.position?.name ?? 'Approver'}
+                        {index + 1}. {approval.approver?.jobTitle?.name ?? approval.approver?.position?.name ?? 'Approver'}
                       </div>
                       <div className="border-b border-black h-10 mb-1"></div>
                       <div className="font-medium">{approval.approver?.name ?? `User #${approval.approverId}`}</div>

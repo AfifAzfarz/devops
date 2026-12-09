@@ -25,6 +25,8 @@ export interface ScopeItem {
   // across their time entries, and how many of those tasks are in a done
   // column. Parents roll up their subtree.
   loggedHours?: number;
+  // Working days in the item's date range × 8h; parents sum their subtree.
+  allocatedHours: number;
   taskCount?: number;
   doneTaskCount?: number;
   assignee?: { id: number; name: string } | null;
@@ -33,7 +35,13 @@ export interface ScopeItem {
 export type ScopeItemPayload = Partial<
   Omit<
     ScopeItem,
-    'planCost' | 'manualPlanCost' | 'actualCost' | 'assignee' | 'wbsNumber' | 'projectId'
+    | 'planCost'
+    | 'manualPlanCost'
+    | 'actualCost'
+    | 'allocatedHours'
+    | 'assignee'
+    | 'wbsNumber'
+    | 'projectId'
   >
 > & { planCost?: number };
 

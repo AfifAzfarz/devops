@@ -27,6 +27,7 @@ const EMPTY: AiGatewayPublicConfig = {
   visionModel: 'qwen2.5vl:7b',
   embedModel: 'bge-large-en-v1.5',
   embeddingDim: 1024,
+  temperature: 0.3,
   defaultHourlyLimit: 30,
   defaultDailyTokenLimit: 200000,
   apiKeySet: false,
@@ -236,6 +237,22 @@ export function AiSettingsTab() {
           <p className="text-xs text-muted-foreground">
             Applied to every user unless an override is set on AI Assistant → Usage.
           </p>
+          <div className="space-y-2">
+            <Label htmlFor="ai-temperature">Response temperature</Label>
+            <Input
+              id="ai-temperature"
+              type="number"
+              min={0}
+              max={2}
+              step={0.1}
+              value={form.temperature}
+              onChange={(e) => setForm({ ...form, temperature: Number(e.target.value) || 0 })}
+            />
+            <p className="text-xs text-muted-foreground">
+              Lower values (0.2–0.4) make wording more stable. High values make a small
+              model more likely to produce clipped or odd phrases.
+            </p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="ai-hourly">Messages per hour</Label>

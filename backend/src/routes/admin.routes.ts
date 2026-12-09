@@ -73,6 +73,7 @@ const createUserSchema = z.object({
   departmentId: z.number().int().positive().optional().nullable(),
   unitId: z.number().int().positive().optional().nullable(),
   positionId: z.number().int().positive().optional().nullable(),
+  jobTitleId: z.number().int().positive().optional().nullable(),
   employmentTypeId: z.number().int().positive().optional().nullable(),
   directManagerId: z.number().int().positive().optional().nullable(),
   joinDate: z.string().datetime().optional().nullable(),
@@ -87,6 +88,7 @@ const updateUserSchema = z.object({
   departmentId: z.number().int().positive().optional().nullable(),
   unitId: z.number().int().positive().optional().nullable(),
   positionId: z.number().int().positive().optional().nullable(),
+  jobTitleId: z.number().int().positive().optional().nullable(),
   employmentTypeId: z.number().int().positive().optional().nullable(),
   directManagerId: z.number().int().positive().optional().nullable(),
   joinDate: z.string().datetime().optional().nullable(),
@@ -157,6 +159,15 @@ async function isSoleSuperAdmin(userId: number): Promise<boolean> {
  * uses. `employee_id` is unique, so a collision surfaces as a 409 from the
  * generator loop rather than silently overwriting somebody's number.
  */
+async function assertActiveJobTitle(id: number | null | undefined) {
+  if (id == null) return;
+  const row = await prisma.jobTitle.findFirst({
+    where: { id, deletedAt: null, isActive: true },
+    select: { id: true },
+  });
+  if (!row) throw new AppError(400, "Unknown or inactive job title");
+}
+
 async function issueEmployeeNumber(): Promise<string> {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const candidate = await generateReferenceNumber(EMPLOYEE_REF_TYPE);
@@ -187,6 +198,8 @@ router.get(
           { name: { contains: search as string, mode: "insensitive" } },
           { email: { contains: search as string, mode: "insensitive" } },
           { employeeId: { contains: search as string, mode: "insensitive" } },
+          { jobTitle: { name: { contains: search as string, mode: "insensitive" } } },
+          { position: { name: { contains: search as string, mode: "insensitive" } } },
         ];
       }
       if (departmentId) where.departmentId = Number(departmentId);
@@ -218,7 +231,8 @@ router.get(
             createdAt: true,
             department: { select: { id: true, name: true, code: true } },
             unit: { select: { id: true, name: true, code: true } },
-            position: { select: { id: true, name: true } },
+            position: { select: { id: true, name: true, gradeCode: true, gradeLevel: true } },
+            jobTitle: { select: { id: true, name: true } },
             employmentType: { select: { id: true, name: true } },
             directManager: { select: { id: true, name: true } },
           },
@@ -307,11 +321,13 @@ router.get(
           departmentId: true,
           unitId: true,
           positionId: true,
+          jobTitleId: true,
           employmentTypeId: true,
           directManagerId: true,
           department: { select: { id: true, name: true, code: true } },
           unit: { select: { id: true, name: true, code: true } },
-          position: { select: { id: true, name: true, gradeLevel: true } },
+          position: { select: { id: true, name: true, gradeCode: true, gradeLevel: true } },
+          jobTitle: { select: { id: true, name: true } },
           employmentType: { select: { id: true, name: true } },
           directManager: { select: { id: true, publicId: true, name: true, email: true } },
           subordinates: { select: { id: true, publicId: true, name: true, email: true } },
@@ -374,6 +390,7 @@ router.post(
         departmentId,
         unitId,
         positionId,
+        jobTitleId,
         employmentTypeId,
         directManagerId,
         joinDate,
@@ -382,6 +399,7 @@ router.post(
       const existing = await prisma.user.findUnique({ where: { email } });
       if (existing) throw new AppError(400, "A user with this email already exists");
 
+      await assertActiveJobTitle(jobTitleId);
       if (directManagerId) {
         const manager = await prisma.user.findUnique({ where: { id: directManagerId } });
         if (!manager) throw new AppError(400, "Reporting manager not found");
@@ -432,6 +450,7 @@ router.post(
             departmentId: placement.departmentId ?? null,
             unitId: placement.unitId ?? null,
             positionId: positionId ?? null,
+            jobTitleId: jobTitleId ?? null,
             employmentTypeId: employmentTypeId ?? null,
             directManagerId: directManagerId ?? null,
             joinDate: joinDate ? new Date(joinDate) : null,
@@ -536,6 +555,10 @@ router.put(
       if (placement.departmentId !== undefined) data.departmentId = placement.departmentId;
       if (placement.unitId !== undefined) data.unitId = placement.unitId;
       if (body.positionId !== undefined) data.positionId = body.positionId;
+      if (body.jobTitleId !== undefined) {
+        await assertActiveJobTitle(body.jobTitleId);
+        data.jobTitleId = body.jobTitleId;
+      }
       if (body.employmentTypeId !== undefined) data.employmentTypeId = body.employmentTypeId;
       if (body.directManagerId !== undefined) data.directManagerId = body.directManagerId;
       if (body.joinDate !== undefined) {

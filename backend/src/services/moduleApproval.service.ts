@@ -13,9 +13,10 @@ import prisma from "../config/database.js";
  * has a queue rather than silently auto-approving.
  */
 export async function resolveModuleApprovers(params: {
-  module: "purchase-order" | "direct-purchase" | "payment";
+  module: "purchase-order" | "direct-purchase" | "payment" | "hiring";
   division?: string | null;
-  amount: number;
+  /** Null for a hiring request without an estimated salary range. */
+  amount?: number | null;
   requesterId: number;
 }): Promise<number[] | null> {
   const { module, division, amount, requesterId } = params;
@@ -34,13 +35,21 @@ export async function resolveModuleApprovers(params: {
     policies.find((candidate) => !candidate.division) ??
     policies[0];
 
+  // Hiring requests may omit the salary estimate entirely. In that case the
+  // amount tiers are meaningless: use the policy's configured default chain
+  // length instead of pretending the estimate was zero.
   const tier =
-    policy.tiers.find(
-      (candidate) =>
-        amount >= Number(candidate.minAmount) && amount <= Number(candidate.maxAmount)
-    ) ?? policy.tiers[policy.tiers.length - 1];
+    amount == null
+      ? undefined
+      : policy.tiers.find(
+          (candidate) =>
+            amount >= Number(candidate.minAmount) && amount <= Number(candidate.maxAmount)
+        ) ?? policy.tiers[policy.tiers.length - 1];
 
-  const required = Math.max(1, tier?.requiredApprovals ?? 1);
+  const required =
+    amount == null
+      ? Math.max(1, policy.defaultRequiredApprovals ?? 1)
+      : Math.max(1, tier?.requiredApprovals ?? 1);
 
   // Separation of duties: the person who raises the document never signs it,
   // and the tier still takes the next approvers in order.

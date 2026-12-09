@@ -6,6 +6,7 @@ import { validate } from "../middleware/validate.js";
 import { RequestWithUser } from "../types/index.js";
 import { AppError, NotFoundError } from "../lib/errors.js";
 import { logActivity } from "../middleware/activity.js";
+import { sanitizeRichText } from "../lib/sanitizeHtml.js";
 import prisma from "../config/database.js";
 
 const router = Router();
@@ -20,6 +21,7 @@ router.get(
       const [
         divisions,
         positions,
+        jobTitles,
         employmentTypes,
         projectTypes,
         projectRoles,
@@ -39,6 +41,11 @@ router.get(
         // `_count.employees` is what the Positions admin screen reads to show
         // why a delete will be refused; without it the column is always 0.
         prisma.position.findMany({
+          orderBy: { name: "asc" },
+          include: { _count: { select: { employees: true } } },
+        }),
+        prisma.jobTitle.findMany({
+          where: { deletedAt: null },
           orderBy: { name: "asc" },
           include: { _count: { select: { employees: true } } },
         }),
@@ -71,6 +78,7 @@ router.get(
         data: {
           departments,
           positions,
+          jobTitles,
           employmentTypes,
           projectTypes,
           projectRoles,
@@ -108,8 +116,47 @@ const gradeLevelSchema = z.preprocess(
 
 const positionSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(120),
+  // Canonical grade input; numeric gradeLevel is still accepted for old callers.
+  gradeCode: z.string().trim().max(20).nullable().optional(),
   gradeLevel: gradeLevelSchema.optional(),
+  jobDescriptionHtml: z.string().max(200_000).nullable().optional(),
 });
+
+/**
+ * Resolve either the canonical grade code or the legacy numeric level to the
+ * active `job_grade` reference row. Unknown or inactive grades are rejected —
+ * Positions must never invent a grade that the catalogue cannot explain.
+ */
+async function resolveGradeInput(body: {
+  gradeCode?: string | null;
+  gradeLevel?: number | null;
+}): Promise<{ gradeCode: string | null; gradeLevel: number | null }> {
+  if (body.gradeCode === null) return { gradeCode: null, gradeLevel: null };
+  if (body.gradeCode) {
+    const row = await prisma.referenceData.findFirst({
+      where: { group: "job_grade", value: body.gradeCode, isActive: true },
+      select: { value: true, metadata: true },
+    });
+    if (!row) throw new AppError(400, `Unknown or inactive job grade "${body.gradeCode}"`);
+    const rank = Number((row.metadata as { numericRank?: unknown } | null)?.numericRank);
+    if (!Number.isInteger(rank) || rank < 1 || rank > 99) {
+      throw new AppError(400, `Job grade "${body.gradeCode}" has no numeric rank`);
+    }
+    return { gradeCode: row.value, gradeLevel: rank };
+  }
+  if (body.gradeLevel != null) {
+    const rows = await prisma.referenceData.findMany({
+      where: { group: "job_grade", isActive: true },
+      select: { value: true, metadata: true },
+    });
+    const match = rows.find(
+      (row) => Number((row.metadata as { numericRank?: unknown } | null)?.numericRank) === body.gradeLevel
+    );
+    if (!match) throw new AppError(400, `No job grade maps to level ${body.gradeLevel}`);
+    return { gradeCode: match.value, gradeLevel: body.gradeLevel };
+  }
+  return { gradeCode: null, gradeLevel: null };
+}
 
 /**
  * Refuse a name that already exists, case-insensitively.
@@ -133,15 +180,20 @@ async function assertUniquePositionName(name: string, exceptId?: number) {
 /** POST /api/references/positions */
 router.post(
   "/positions",
-  authorize({ permission: "hr.org.manage" }),
+  authorize({ anyOf: ["hr.org.manage", "hr.position.manage"] }),
   validate(positionSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
       const body = req.body as z.infer<typeof positionSchema>;
       await assertUniquePositionName(body.name);
+      const grade = await resolveGradeInput(body);
 
       const position = await prisma.position.create({
-        data: { name: body.name.trim(), gradeLevel: body.gradeLevel ?? null },
+        data: {
+          name: body.name.trim(),
+          ...grade,
+          jobDescriptionHtml: sanitizeRichText(body.jobDescriptionHtml),
+        },
       });
 
       await logActivity({
@@ -162,7 +214,7 @@ router.post(
 /** PUT /api/references/positions/:id */
 router.put(
   "/positions/:id",
-  authorize({ permission: "hr.org.manage" }),
+  authorize({ anyOf: ["hr.org.manage", "hr.position.manage"] }),
   validate(positionSchema.partial()),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
@@ -177,11 +229,23 @@ router.put(
         await assertUniquePositionName(body.name, positionId);
       }
 
+      // An omitted field leaves the existing grade untouched; an explicit null
+      // code clears it. Numeric level is accepted only for legacy callers.
+      const grade =
+        body.gradeCode !== undefined
+          ? await resolveGradeInput({ gradeCode: body.gradeCode })
+          : body.gradeLevel !== undefined
+            ? await resolveGradeInput({ gradeLevel: body.gradeLevel })
+            : null;
+
       const position = await prisma.position.update({
         where: { id: positionId },
         data: {
           ...(body.name !== undefined ? { name: body.name.trim() } : {}),
-          ...(body.gradeLevel !== undefined ? { gradeLevel: body.gradeLevel } : {}),
+          ...(grade ?? {}),
+          ...(body.jobDescriptionHtml !== undefined
+            ? { jobDescriptionHtml: sanitizeRichText(body.jobDescriptionHtml) }
+            : {}),
         },
       });
 
@@ -210,7 +274,7 @@ router.put(
  */
 router.delete(
   "/positions/:id",
-  authorize({ permission: "hr.org.manage" }),
+  authorize({ anyOf: ["hr.org.manage", "hr.position.manage"] }),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
       const positionId = Number(req.params.id);
@@ -240,6 +304,121 @@ router.delete(
       });
 
       res.status(200).json({ success: true, message: "Position deleted" });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Job titles.
+//
+// Independent of position and grade. Three people can share "System Analyst"
+// as a job title while holding System Analyst, Assistant Team Lead and Team
+// Lead as positions, all at grade G3.
+// ---------------------------------------------------------------------------
+
+const jobTitleSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(120),
+});
+
+async function assertUniqueJobTitle(name: string, exceptId?: number) {
+  const clash = await prisma.jobTitle.findFirst({
+    where: {
+      deletedAt: null,
+      name: { equals: name.trim(), mode: "insensitive" },
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
+  });
+  if (clash) {
+    throw new AppError(409, `A job title named "${clash.name}" already exists — use it instead`);
+  }
+}
+
+async function assertJobTitle(id: number | null | undefined) {
+  if (id == null) return;
+  const row = await prisma.jobTitle.findFirst({
+    where: { id, deletedAt: null, isActive: true },
+    select: { id: true },
+  });
+  if (!row) throw new AppError(400, "Unknown or inactive job title");
+}
+
+router.post(
+  "/job-titles",
+  authorize({ anyOf: ["hr.org.manage", "hr.position.manage"] }),
+  validate(jobTitleSchema),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const name = (req.body as z.infer<typeof jobTitleSchema>).name.trim();
+      await assertUniqueJobTitle(name);
+      const jobTitle = await prisma.jobTitle.create({ data: { name } });
+      await logActivity({
+        description: `Job title "${jobTitle.name}" created`,
+        subjectType: "JobTitle",
+        subjectId: jobTitle.id,
+        event: "created",
+        causerId: req.user!.id,
+      });
+      res.status(201).json({ success: true, data: jobTitle });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.put(
+  "/job-titles/:id",
+  authorize({ anyOf: ["hr.org.manage", "hr.position.manage"] }),
+  validate(jobTitleSchema),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isFinite(id)) throw new AppError(400, "Invalid job title id");
+      const existing = await prisma.jobTitle.findFirst({ where: { id, deletedAt: null } });
+      if (!existing) throw new NotFoundError("Job title not found");
+      const name = (req.body as z.infer<typeof jobTitleSchema>).name.trim();
+      if (name.toLowerCase() !== existing.name.toLowerCase()) await assertUniqueJobTitle(name, id);
+      const jobTitle = await prisma.jobTitle.update({ where: { id }, data: { name } });
+      await logActivity({
+        description: `Job title "${existing.name}" renamed to "${jobTitle.name}"`,
+        subjectType: "JobTitle",
+        subjectId: id,
+        event: "updated",
+        causerId: req.user!.id,
+      });
+      res.status(200).json({ success: true, data: jobTitle });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.delete(
+  "/job-titles/:id",
+  authorize({ anyOf: ["hr.org.manage", "hr.position.manage"] }),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isFinite(id)) throw new AppError(400, "Invalid job title id");
+      const jobTitle = await prisma.jobTitle.findFirst({
+        where: { id, deletedAt: null },
+        include: { _count: { select: { employees: true, hiringRequests: true } } },
+      });
+      if (!jobTitle) throw new NotFoundError("Job title not found");
+      const held = jobTitle._count.employees + jobTitle._count.hiringRequests;
+      if (held > 0) {
+        throw new AppError(409, `${held} record(s) still use this job title — reassign them first`);
+      }
+      await prisma.jobTitle.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
+      await logActivity({
+        description: `Job title "${jobTitle.name}" deleted`,
+        subjectType: "JobTitle",
+        subjectId: id,
+        event: "deleted",
+        causerId: req.user!.id,
+      });
+      res.status(200).json({ success: true, message: "Job title deleted" });
     } catch (error) {
       next(error);
     }

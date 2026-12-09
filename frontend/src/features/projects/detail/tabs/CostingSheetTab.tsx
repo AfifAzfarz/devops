@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, FilePlus2, Lock, MoreVertical, Paperclip, Pencil, Plus, ReceiptText, Trash2 } from 'lucide-react';
 import { costingApi, type CostItem, type CostItemPayload, type ResourceAssignment } from '@/api/costing';
+import { projectsApi } from '@/api/projects';
 import { scopeApi, type ScopeItem } from '@/api/scope';
 import apiClient from '@/api/client';
 import { Badge } from '@/components/ui/badge';
@@ -31,11 +32,48 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import toast from '@/lib/toast';
 import { formatMYR } from '@/lib/format';
+import { todayLocal } from '@/lib/utils';
 import { CostItemDialog } from './costing/CostItemDialog';
 import { ResourceDialog } from './costing/ResourceDialog';
 import { SignOffPanel } from './costing/SignOffPanel';
 // Shared with the Scope tab — one definition of WBS depth and WBS ordering.
 import { compareWbs, wbsDepth } from './scope/derive';
+
+// The costing sheet stores a daily rate; the dialog takes an hourly rate and
+// multiplies by this. It is the same convention the Team tab uses to turn
+// logged hours into person-days.
+const HOURS_PER_WORKING_DAY = 8;
+
+function formatHours(value: number): string {
+  if (!Number.isFinite(value)) return '—';
+  const rounded = Math.round(value * 100) / 100;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(2).replace(/0$/, '')}h`;
+}
+
+/**
+ * Split a project's life into windows the contribution endpoint accepts. It
+ * refuses ranges over two years, so long-running projects need more than one
+ * request to compare every logged hour with the resource allocation.
+ */
+function contributionWindows(from: string, to: string): { from: string; to: string }[] {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) return [];
+  const day = 86_400_000;
+  // 730 inclusive days — one under the endpoint's 731-day ceiling.
+  const windowMs = 729 * day;
+  const windows: { from: string; to: string }[] = [];
+  let cursor = start;
+  while (cursor <= end) {
+    const windowEnd = Math.min(cursor + windowMs, end);
+    windows.push({
+      from: new Date(cursor).toISOString().slice(0, 10),
+      to: new Date(windowEnd).toISOString().slice(0, 10),
+    });
+    cursor = windowEnd + day;
+  }
+  return windows;
+}
 
 /**
  * The costing sheet, mirroring the workbook: cost categories (per-project
@@ -252,12 +290,16 @@ export function CostingSheetTab({ project }: { project: any }) {
   const { data: scopeData } = useQuery({
     queryKey: ['project-scope', projectId],
     queryFn: () => import('@/api/scope').then((m) => m.scopeApi.list(projectId)),
-    enabled: canManage,
+    enabled: can('project.scope.view') || canManage,
   });
   // The API returns a flat sibling-ordered list (1, 1.1, 2.1, 1.2, ...) — sort
   // by WBS segments numerically so the table reads in tree order (1, 1.1, 1.2,
   // 2, 2.1, 2.1.1...), matching the Scope tab.
   const scopeItemsForSelect = [...(scopeData?.data ?? [])].sort(compareWbs);
+  const parentScopeIds = new Set(
+    scopeItemsForSelect.map((scope) => scope.parentId).filter((id): id is number => id != null)
+  );
+  const rootScopeItems = scopeItemsForSelect.filter((scope) => !scope.parentId);
 
   // The active baseline labels which scope revision the tracking figures
   // belong to — informational only.
@@ -266,6 +308,41 @@ export function CostingSheetTab({ project }: { project: any }) {
     queryFn: () => import('@/api/scope').then((m) => m.scopeApi.listBaselines(projectId)),
   });
   const activeBaseline = (baselinesData?.data ?? []).find((b) => b.status === 'active');
+
+  // Deducted hours come from the very same TimeEntry records the Team tab's
+  // contribution panel reads. That endpoint needs the Timesheet read
+  // capability — hours are personal data — so the hours columns stay blank
+  // for a costing viewer who does not hold it.
+  const canReadContribution = can('timesheet.entry.read.team') || can('timesheet.entry.read.all');
+  const contributionTo = todayLocal();
+  const projectStart = project.startDate ? String(project.startDate).slice(0, 10) : null;
+  const contributionFrom =
+    projectStart && projectStart <= contributionTo ? projectStart : contributionTo;
+  const windows = contributionWindows(contributionFrom, contributionTo);
+  const hasLinkedResources = (data?.data?.resources ?? []).some(
+    (resource: ResourceAssignment) => !!resource.teamAssignment?.user?.id
+  );
+  const { members: contributedMembers, isLoading: isContributionLoading } = useQueries({
+    queries: windows.map((window) => ({
+      queryKey: ['project-contribution', projectId, window.from, window.to],
+      queryFn: () => projectsApi.getContribution(projectId, window.from, window.to),
+      enabled: canReadContribution && hasLinkedResources,
+      staleTime: 30_000,
+    })),
+    combine: (results) => ({
+      isLoading: results.some((result) => result.isLoading),
+      // A member appears in several windows when the project spans years;
+      // summing their totals gives project-to-date contribution.
+      members: results.flatMap((result) => result.data?.data?.members ?? []),
+    }),
+  });
+  const contributedHoursByUser = new Map<number, number>();
+  for (const member of contributedMembers) {
+    contributedHoursByUser.set(
+      member.userId,
+      (contributedHoursByUser.get(member.userId) ?? 0) + Number(member.totalHours)
+    );
+  }
 
   const budgetItems = (project.budgetItems ?? [])
     .filter((budget: any) => budget.isActive !== false)
@@ -302,9 +379,11 @@ export function CostingSheetTab({ project }: { project: any }) {
         isPending={submitMutation.isPending || withdrawMutation.isPending || signOffMutation.isPending || reopenMutation.isPending}
       />
 
-      {/* Scope tracking — every scope item the sheet should cost, plan vs actual.
-          Plan is editable inline (a manual budget); actual accrues from approved
-          requisitions raised for the item, so it is display-only here. */}
+      {/* Scope tracking — every scope item the sheet should cost, plan vs actual,
+          plus allocated vs utilized hours. Allocated hours are derived from each
+          leaf's timeline (working days × 8h) and folded into parents by the scope
+          API; utilized hours come from TimeEntry rows on tasks linked to each
+          item (the records the Team tab reports). */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
@@ -316,7 +395,7 @@ export function CostingSheetTab({ project }: { project: any }) {
             )}
           </CardTitle>
           <span className="text-xs text-muted-foreground">
-            Plan is editable; actual accrues from approved requisitions for the item
+            Hours come from leaf timelines (working days × 8h); utilized hours come from task-linked timesheets
           </span>
         </CardHeader>
         <CardContent>
@@ -329,6 +408,15 @@ export function CostingSheetTab({ project }: { project: any }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Scope Item</TableHead>
+                  <TableHead
+                    className="text-right"
+                    title="Working days in each leaf's timeline × 8h; parents show their subtree total"
+                  >
+                    Allocated
+                  </TableHead>
+                  <TableHead className="text-right" title="Hours logged on tasks linked to this item">
+                    Utilized
+                  </TableHead>
                   <TableHead className="text-right">Plan Cost</TableHead>
                   <TableHead className="text-right">Actual Cost</TableHead>
                   <TableHead className="text-right">Balance</TableHead>
@@ -340,6 +428,7 @@ export function CostingSheetTab({ project }: { project: any }) {
                   <ScopeTrackingRow
                     key={scope.id}
                     scope={scope}
+                    isLeaf={!parentScopeIds.has(scope.id)}
                     editable={editable}
                     isPending={updateScopePlanMutation.isPending}
                     onSavePlan={(value) =>
@@ -353,25 +442,29 @@ export function CostingSheetTab({ project }: { project: any }) {
                 ))}
                 <TableRow className="font-medium">
                   <TableCell>Total assigned to scope</TableCell>
-                  <TableCell className="text-right">
-                    {formatMYR(
-                      scopeItemsForSelect
-                        .filter((scope) => !scope.parentId)
-                        .reduce((sum, scope) => sum + Number(scope.planCost), 0)
+                  <TableCell className="text-right tabular-nums">
+                    {formatHours(
+                      rootScopeItems.reduce((sum, scope) => sum + Number(scope.allocatedHours ?? 0), 0)
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatHours(
+                      rootScopeItems.reduce((sum, scope) => sum + Number(scope.loggedHours ?? 0), 0)
                     )}
                   </TableCell>
                   <TableCell className="text-right">
                     {formatMYR(
-                      scopeItemsForSelect
-                        .filter((scope) => !scope.parentId)
-                        .reduce((sum, scope) => sum + Number(scope.actualCost), 0)
+                      rootScopeItems.reduce((sum, scope) => sum + Number(scope.planCost), 0)
                     )}
                   </TableCell>
                   <TableCell className="text-right">
                     {formatMYR(
-                      scopeItemsForSelect
-                        .filter((scope) => !scope.parentId)
-                        .reduce((sum, scope) => sum + Number(scope.planCost) - Number(scope.actualCost), 0)
+                      rootScopeItems.reduce((sum, scope) => sum + Number(scope.actualCost), 0)
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {formatMYR(
+                      rootScopeItems.reduce((sum, scope) => sum + Number(scope.planCost) - Number(scope.actualCost), 0)
                     )}
                   </TableCell>
                   <TableCell />
@@ -496,6 +589,12 @@ export function CostingSheetTab({ project }: { project: any }) {
           )}
         </CardHeader>
         <CardContent>
+          <p className="pb-3 text-xs text-muted-foreground">
+            Cost / Day is 8 × the hourly rate entered below. Deducted hours are the time
+            contributed to this project ({contributionFrom} → {contributionTo}) in the Team tab;
+            remaining is the allocated hours minus those contributions.
+            {!canReadContribution && ' Hours need Timesheet read access.'}
+          </p>
           {resources.length === 0 ? (
             <p className="py-4 text-center text-sm text-muted-foreground">No resource lines yet.</p>
           ) : (
@@ -507,40 +606,98 @@ export function CostingSheetTab({ project }: { project: any }) {
                   <TableHead className="text-right">Cost / Day</TableHead>
                   <TableHead className="text-right">Weeks</TableHead>
                   <TableHead className="text-right">Days / Wk</TableHead>
+                  <TableHead className="text-right">Deducted</TableHead>
+                  <TableHead className="text-right">Remaining</TableHead>
                   <TableHead className="text-right">Budget</TableHead>
                   {editable && <TableHead className="w-12" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {resources.map((resource) => (
-                  <TableRow key={resource.id}>
-                    <TableCell>
-                      {/* Position = the project role held on the team; the
-                          stored positionCode is only a fallback for lines
-                          saved before the role link existed. */}
-                      <Badge variant="secondary" className="font-mono text-[10px]">
-                        {resource.teamAssignment?.projectRole?.name ?? resource.positionCode}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-medium dark:text-gray-400 text-gray-800">{resource.name}</TableCell>
-                    <TableCell className="text-right dark:text-gray-400 text-gray-800">{formatMYR(resource.costPerDay)}</TableCell>
-                    <TableCell className="text-right dark:text-gray-400 text-gray-800">{Number(resource.weeksRequired)}</TableCell>
-                    <TableCell className="text-right dark:text-gray-400 text-gray-800">{resource.daysPerWeek}</TableCell>
-                    <TableCell className="text-right font-medium dark:text-gray-400 text-gray-800">{formatMYR(resource.budget)}</TableCell>
-                    {editable && (
+                {resources.map((resource) => {
+                  const userId = resource.teamAssignment?.user?.id;
+                  const allocatedHours =
+                    Number(resource.weeksRequired) * Number(resource.daysPerWeek) * HOURS_PER_WORKING_DAY;
+                  const contributed =
+                    userId != null && canReadContribution
+                      ? contributedHoursByUser.get(userId) ?? 0
+                      : null;
+                  const remaining = contributed == null ? null : allocatedHours - contributed;
+                  const hoursText =
+                    contributed == null
+                      ? isContributionLoading && canReadContribution
+                        ? '…'
+                        : '—'
+                      : formatHours(contributed);
+
+                  return (
+                    <TableRow key={resource.id}>
                       <TableCell>
-                        <div className="flex justify-end gap-0.5">
-                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setResourceDialog({ resource })} aria-label="Edit">
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setDeletingResource(resource)} aria-label="Delete">
-                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                          </Button>
-                        </div>
+                        {/* Position = the project role held on the team; the
+                            stored positionCode is only a fallback for lines
+                            saved before the role link existed. */}
+                        <Badge variant="secondary" className="font-mono text-[10px]">
+                          {resource.teamAssignment?.projectRole?.name ?? resource.positionCode}
+                        </Badge>
                       </TableCell>
-                    )}
-                  </TableRow>
-                ))}
+                      <TableCell className="font-medium dark:text-gray-400 text-gray-800">
+                        {resource.name}
+                      </TableCell>
+                      <TableCell className="text-right dark:text-gray-400 text-gray-800">
+                        <div>{formatMYR(resource.costPerDay)}</div>
+                        <small className="block text-[11px] text-muted-foreground">
+                          {formatMYR(Number(resource.costPerDay) / HOURS_PER_WORKING_DAY)}/hour
+                        </small>
+                      </TableCell>
+                      <TableCell className="text-right dark:text-gray-400 text-gray-800">
+                        <div>{Number(resource.weeksRequired)}</div>
+                        <small className="block text-[11px] text-muted-foreground">
+                          {formatHours(allocatedHours)} allocated
+                        </small>
+                      </TableCell>
+                      <TableCell className="text-right dark:text-gray-400 text-gray-800">
+                        <div>{resource.daysPerWeek}</div>
+                        <small className="block text-[11px] text-muted-foreground">
+                          {formatHours(Number(resource.daysPerWeek) * HOURS_PER_WORKING_DAY)}/week
+                        </small>
+                      </TableCell>
+                      <TableCell
+                        className="text-right tabular-nums dark:text-gray-400 text-gray-800"
+                        title={userId == null ? 'No linked team member' : 'Hours logged on this project'}
+                      >
+                        {hoursText}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right tabular-nums ${
+                          remaining != null && remaining < 0
+                            ? 'text-destructive'
+                            : 'dark:text-gray-400 text-gray-800'
+                        }`}
+                      >
+                        {remaining == null ? '—' : formatHours(remaining)}
+                        {remaining != null && (
+                          <small className="block text-[11px] text-muted-foreground">
+                            of {formatHours(allocatedHours)}
+                          </small>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right font-medium dark:text-gray-400 text-gray-800">
+                        {formatMYR(resource.budget)}
+                      </TableCell>
+                      {editable && (
+                        <TableCell>
+                          <div className="flex justify-end gap-0.5">
+                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setResourceDialog({ resource })} aria-label="Edit">
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setDeletingResource(resource)} aria-label="Delete">
+                              <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
@@ -834,12 +991,13 @@ export function CostingSheetTab({ project }: { project: any }) {
 
 /**
  * One row of the scope tracking table. Plan cost is click-to-edit inline
- * (enter commits, escape cancels); actual cost is read-only — it accrues from
- * approved procurement. The 3-dot menu offers spending details and raising a
- * requisition for the item.
+ * (enter commits, escape cancels); allocated hours, actual cost and utilized
+ * hours are read-only rollups. The 3-dot menu offers spending details and
+ * raising a requisition for the item.
  */
 function ScopeTrackingRow({
   scope,
+  isLeaf,
   editable,
   isPending,
   onSavePlan,
@@ -847,6 +1005,7 @@ function ScopeTrackingRow({
   onCreateRequisition,
 }: {
   scope: ScopeItem;
+  isLeaf: boolean;
   editable: boolean;
   isPending: boolean;
   onSavePlan: (value: number) => void;
@@ -898,6 +1057,41 @@ function ScopeTrackingRow({
             {scope.wbsNumber} - {scope.title}
           </span>
         </div>
+      </TableCell>
+      <TableCell
+        className="text-right tabular-nums dark:text-gray-400 text-gray-800"
+        title="Working days in the scope timeline × 8 hours"
+      >
+        {formatHours(Number(scope.allocatedHours ?? 0))}
+        <small className="block text-[11px] text-muted-foreground">
+          {isLeaf ? 'from timeline' : 'subtree sum'}
+        </small>
+      </TableCell>
+      <TableCell
+        className="text-right tabular-nums dark:text-gray-400 text-gray-800"
+        title="Hours logged on tasks linked to this scope item"
+      >
+        {formatHours(Number(scope.loggedHours ?? 0))}
+        {Number(scope.allocatedHours ?? 0) > 0 && (
+          <div className="mt-1 flex items-center justify-end gap-1.5">
+            <div className="h-1 w-16 overflow-hidden rounded-full bg-muted">
+              <div
+                className={`h-full rounded-full ${
+                  Number(scope.loggedHours ?? 0) > Number(scope.allocatedHours) ? 'bg-destructive' : 'bg-primary'
+                }`}
+                style={{
+                  width: `${Math.min(
+                    100,
+                    (Number(scope.loggedHours ?? 0) / Number(scope.allocatedHours)) * 100
+                  )}%`,
+                }}
+              />
+            </div>
+            <span className="text-[10px] tabular-nums text-muted-foreground">
+              {Math.round((Number(scope.loggedHours ?? 0) / Number(scope.allocatedHours)) * 100)}%
+            </span>
+          </div>
+        )}
       </TableCell>
       <TableCell className="text-right">
         {editing ? (

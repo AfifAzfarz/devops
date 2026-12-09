@@ -34,10 +34,149 @@ model Department {
 model Position {
   id         Int    @id @default(autoincrement())
   name       String
-  gradeLevel Int?   @map("grade_level")
+  // Canonical grade is the `job_grade` reference row; these are denormalized
+  // copies for existing consumers and sorting.
+  gradeCode  String?  @map("grade_code") @db.VarChar(20)
+  gradeLevel Int?     @map("grade_level")
+  // Rich text authored on the Positions submodule; sanitized on write/render.
+  jobDescriptionHtml String? @map("job_description_html") @db.Text
+  isActive   Boolean @default(true) @map("is_active")
   employees  User[]
+  hiringRequests HiringRequest[]
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
 
+  @@index([gradeCode])
   @@map("positions")
+}
+
+/// Functional job title, independent of position and grade.
+///
+/// A team lead and an analyst can share "System Analyst" as the job title while
+/// holding different positions. Renaming the row moves everyone who holds it,
+/// the same way a position rename does.
+model JobTitle {
+  id        Int       @id @default(autoincrement())
+  name      String
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  employees       User[]
+  hiringRequests  HiringRequest[]
+
+  @@map("job_titles")
+}
+
+/// A permissioned request for personnel. Once approved and prepared, it is the
+/// opening published to the public careers portal. Internal salary estimates
+/// are never sent to that portal.
+model HiringRequest {
+  id             Int       @id @default(autoincrement())
+  requestNumber  String    @unique @map("request_number")
+  publicId       String    @unique @default(uuid()) @map("public_id")
+  requesterId    Int       @map("requester_id")
+  approvedById   Int?      @map("approved_by_id")
+  positionId     Int?      @map("position_id")
+  jobTitleId     Int?      @map("job_title_id")
+  division       String
+  // Snapshots so later reference/JD edits cannot rewrite a published opening.
+  gradeCode      String?   @map("grade_code")
+  gradeLevel     Int?      @map("grade_level")
+  title          String
+  justification  String    @db.Text
+  headcount      Int       @default(1)
+  salaryMin      Decimal?  @map("salary_min") @db.Decimal(14, 2)
+  salaryMax      Decimal?  @map("salary_max") @db.Decimal(14, 2)
+  salaryCurrency String    @default("MYR") @map("salary_currency")
+  publishedDescriptionHtml String? @map("published_description_html") @db.Text
+  closingDate    DateTime? @map("closing_date")
+  status         String    @default("draft")
+  rejectReason   String?   @map("reject_reason") @db.Text
+  approvedAt     DateTime? @map("approved_at")
+  publishedAt    DateTime? @map("published_at")
+  closedAt       DateTime? @map("closed_at")
+  metadata       Json?
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  requester     User               @relation("HiringRequestRequester", fields: [requesterId], references: [id])
+  approvedBy    User?              @relation("HiringRequestApprover", fields: [approvedById], references: [id])
+  position      Position?          @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  jobTitle      JobTitle?          @relation(fields: [jobTitleId], references: [id], onDelete: SetNull)
+  applications  HiringApplication[]
+
+  @@index([status])
+  @@index([division])
+  @@index([requesterId])
+  @@index([positionId])
+  @@index([jobTitleId])
+  @@map("hiring_requests")
+}
+
+/// One anonymous application to a published opening. The applicant has no
+/// staff account until HR hires them.
+model HiringApplication {
+  id                     Int       @id @default(autoincrement())
+  applicationNumber      String    @unique @map("application_number")
+  publicId               String    @unique @default(uuid()) @map("public_id")
+  hiringRequestId        Int       @map("hiring_request_id")
+  careerSessionId        Int?      @map("career_session_id")
+  userId                 Int?      @map("user_id")
+  email                  String
+  contactName            String    @map("contact_name")
+  contactPhone           String?   @map("contact_phone")
+  resumePath             String    @map("resume_path")
+  resumeOriginalName     String    @map("resume_original_name")
+  resumeMimeType         String    @map("resume_mime_type")
+  resumeSize             Int       @map("resume_size")
+  expectedSalary         Decimal   @map("expected_salary") @db.Decimal(14, 2)
+  expectedSalaryCurrency String    @default("MYR") @map("expected_salary_currency")
+  earliestStartDate      DateTime  @map("earliest_start_date")
+  status                 String    @default("submitted")
+  source                 String    @default("careers_portal")
+  emailVerifiedAt        DateTime? @map("email_verified_at")
+  hiredAt                DateTime? @map("hired_at")
+  isActive               Boolean   @default(true) @map("is_active")
+  metadata               Json?
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+  deletedAt              DateTime? @map("deleted_at")
+
+  hiringRequest HiringRequest        @relation(fields: [hiringRequestId], references: [id], onDelete: Cascade)
+  careerSession CareerPortalSession? @relation(fields: [careerSessionId], references: [id], onDelete: SetNull)
+  user          User?                @relation("HiringApplicationUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([hiringRequestId, email])
+  @@index([status])
+  @@index([email])
+  @@index([userId])
+  @@map("hiring_applications")
+}
+
+/// Anonymous applicant identity for the careers portal. Codes and tokens are
+/// SHA-256 hashes; plaintext exists only in the email and the verify response.
+model CareerPortalSession {
+  id             Int       @id @default(autoincrement())
+  email          String    @unique
+  codeHash       String    @map("code_hash")
+  codeExpiresAt  DateTime  @map("code_expires_at")
+  attempts       Int       @default(0)
+  consumedAt     DateTime? @map("consumed_at")
+  tokenHash      String?   @map("token_hash")
+  tokenExpiresAt DateTime? @map("token_expires_at")
+  lastSentAt     DateTime? @map("last_sent_at")
+  requestIp      String?   @map("request_ip")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  applications   HiringApplication[]
+
+  @@index([tokenHash])
+  @@map("career_portal_sessions")
 }
 
 /// A sub-division of one department — "Infrastructure" inside IT, "Payroll"
@@ -123,6 +262,8 @@ model User {
   /// two consistent so a unit can never outlive its own department on a record.
   unitId           Int?      @map("unit_id")
   positionId       Int?      @map("position_id")
+  /// Functional title, independent of `positionId` and of the position's grade.
+  jobTitleId       Int?      @map("job_title_id")
   employmentTypeId Int?      @map("employment_type_id")
   directManagerId  Int?      @map("direct_manager_id")
 
@@ -133,6 +274,7 @@ model User {
   department     Department?     @relation(fields: [departmentId], references: [id])
   unit           Unit?           @relation(fields: [unitId], references: [id], onDelete: SetNull)
   position       Position?       @relation(fields: [positionId], references: [id])
+  jobTitle       JobTitle?       @relation(fields: [jobTitleId], references: [id])
   employmentType EmploymentType? @relation(fields: [employmentTypeId], references: [id])
   directManager  User?           @relation("ManagerToEmployee", fields: [directManagerId], references: [id])
   subordinates   User[]          @relation("ManagerToEmployee")
@@ -188,6 +330,10 @@ model User {
   budgetItemsSubmitted       BudgetItem[]          @relation("BudgetSubmittedBy")
   budgetItemsApproved        BudgetItem[]          @relation("BudgetApprovedBy")
   budgetRevisions            BudgetRevision[]      @relation("BudgetRevisionActor")
+  // Hiring: requests, approvals and converted applications
+  hiringRequestsRaised      HiringRequest[]       @relation("HiringRequestRequester")
+  hiringRequestsApproved    HiringRequest[]       @relation("HiringRequestApprover")
+  hiringApplications        HiringApplication[]   @relation("HiringApplicationUser")
   // Scope & costing sheet
   scopeItemsOwned            ScopeItem[]           @relation("ScopeItemAssignee")
   scopeBaselinesCreated      ScopeBaseline[]       @relation("ScopeBaselineCreator")
@@ -202,6 +348,7 @@ model User {
   aiUsageLogs                AiUsageLog[]          @relation("AiUsageLogs")
   kbDocumentsUploaded        KbDocument[]          @relation("KbDocumentsUploaded")
 
+  @@index([jobTitleId])
   @@map("users")
 }
 
@@ -2122,6 +2269,9 @@ model ApprovalPolicy {
   module      String    @default("requisition")
   budgetType  String?   @map("budget_type")
   division    String?
+  /// Used when a policy has no amount tiers (e.g. hiring without a salary
+  /// estimate): how many of the ordered approvers must sign.
+  defaultRequiredApprovals Int? @map("default_required_approvals")
   isActive    Boolean   @default(true) @map("is_active")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")

@@ -16,6 +16,10 @@ export const EMPLOYEE_REF_TYPE = "employee";
 export const TICKET_REF_TYPE = "ticket";
 export const TICKET_EXTERNAL_REF_TYPE = "ticket_external";
 
+/** Hiring request (HRR) and public application (HIR) series. */
+export const HIRING_REQUEST_REF_TYPE = "hiring_request";
+export const HIRING_APPLICATION_REF_TYPE = "hiring_application";
+
 /**
  * Defaults for types the app cannot run without but that a database may predate.
  * Only these are created on demand — a missing procurement config stays a hard
@@ -39,6 +43,8 @@ const SELF_SEEDING_CONFIGS: Record<
   // "HD-0001" and "HD-0001" was the portal. Year segment off, matching the
   // internal series whose numbers read the same way year to year.
   ticket_external: { prefix: "EXT", separator: "-", yearFormat: "NONE", digitPadding: 4 },
+  hiring_request: { prefix: "HRR", separator: "-", yearFormat: "YYYY", digitPadding: 4 },
+  hiring_application: { prefix: "HIR", separator: "-", yearFormat: "YYYY", digitPadding: 4 },
 };
 
 /**

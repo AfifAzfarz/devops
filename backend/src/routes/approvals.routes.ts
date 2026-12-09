@@ -30,6 +30,7 @@ const MODULES = [
   "change",
   "enrollment",
   "budget",
+  "hiring",
 ] as const;
 
 /** GET /api/approvals — my queue, grouped-ready. */

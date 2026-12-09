@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/table';
 import { FormDialog } from '@/components/ui/form-dialog';
 import { RichListBox } from '@/components/ui/rich-listbox';
+import { JobTitlesPanel, type JobTitleRecord } from '@/features/admin/JobTitlesPanel';
 import { PositionsPanel, type PositionRecord } from '@/features/admin/PositionsPanel';
 import { UnitsPanel, type UnitRecord } from '@/features/admin/UnitsPanel';
 import { TimesheetCategoriesPanel } from '@/features/admin/TimesheetCategoriesPanel';
@@ -86,6 +87,7 @@ interface ApprovalPolicy {
   module: string;
   budgetType: string | null;
   division: string | null;
+  defaultRequiredApprovals: number | null;
   isActive: boolean;
   tiers: ApprovalTier[];
   assignments: PolicyAssignment[];
@@ -213,6 +215,7 @@ const POLICY_MODULES = [
   { value: 'purchase-order', label: 'Purchase Order' },
   { value: 'direct-purchase', label: 'Direct Purchase' },
   { value: 'payment', label: 'Payment' },
+  { value: 'hiring', label: 'Hiring' },
 ] as const;
 
 const moduleLabel = (value?: string | null) =>
@@ -564,6 +567,9 @@ function PolicyFormDialog({
   const [module, setModule] = useState(policy?.module || 'requisition');
   const [budgetType, setBudgetType] = useState(policy?.budgetType || 'any');
   const [division, setDivision] = useState(policy?.division || 'any');
+  const [defaultRequiredApprovals, setDefaultRequiredApprovals] = useState(
+    policy?.defaultRequiredApprovals ?? 1
+  );
   const [tiers, setTiers] = useState<ApprovalTier[]>(
     policy?.tiers?.length
       ? policy.tiers.map((t) => ({
@@ -644,6 +650,7 @@ function PolicyFormDialog({
         module,
         budgetType: budgetType === 'any' ? null : budgetType,
         division: division === 'any' ? null : division,
+        defaultRequiredApprovals,
         isActive: policy ? policy.isActive : true,
         tiers,
         approverIds,
@@ -757,6 +764,26 @@ function PolicyFormDialog({
             </SelectContent>
           </Select>
         </div>
+      </div>
+
+      {/* Hiring requests may omit the salary estimate, so they have no amount
+          tier to match. This is the chain length used in that case. */}
+      <div className="space-y-2">
+        <Label className='dark:text-gray-400 text-gray-500'>Approvals without an amount</Label>
+        <Select
+          value={String(defaultRequiredApprovals)}
+          onValueChange={(value) => setDefaultRequiredApprovals(Number(value))}
+        >
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {[1, 2, 3, 4, 5].map((value) => (
+              <SelectItem key={value} value={String(value)}>{value}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          Used when a hiring request has no salary estimate; amount tiers below still apply when it does.
+        </p>
       </div>
 
       {/* Amount Tiers */}
@@ -999,6 +1026,8 @@ const REF_TYPE_LABEL: Record<string, string> = {
   employee: 'Employee ID',
   ticket: 'Internal ticket',
   ticket_external: 'External / portal ticket',
+  hiring_request: 'Hiring request',
+  hiring_application: 'Job application',
 };
 
 /**
@@ -1011,6 +1040,8 @@ const REF_TYPE_PERMISSION: Record<string, string> = {
   employee: 'admin.settings.manage',
   ticket: 'helpdesk.settings.manage',
   ticket_external: 'helpdesk.settings.manage',
+  hiring_request: 'hr.hiring.manage',
+  hiring_application: 'hr.hiring.manage',
 };
 const PROCUREMENT_NUMBERING_PERMISSION = 'procurement.settings.manage';
 
@@ -1026,6 +1057,12 @@ const NUMBERING_GROUPS: { key: string; title: string; description: string; refTy
     title: 'People',
     description: 'Numbers assigned to a person or an employee record.',
     refTypes: ['employee'],
+  },
+  {
+    key: 'hiring',
+    title: 'Hiring',
+    description: 'Requests and public applications, each with its own running series.',
+    refTypes: ['hiring_request', 'hiring_application'],
   },
   {
     key: 'procurement',
@@ -1399,6 +1436,7 @@ function NumberingDialog({
  */
 const RECORD_GROUP = {
   positions: 'positions',
+  job_titles: 'job_titles',
   units: 'units',
   timesheet_categories: 'timesheet_category',
   helpdesk_categories: 'helpdesk_categories',
@@ -1410,6 +1448,7 @@ type RecordGroup = (typeof RECORD_GROUP)[keyof typeof RECORD_GROUP];
 function isRecordGroup(group: string): group is RecordGroup {
   return (
     group === RECORD_GROUP.positions ||
+    group === RECORD_GROUP.job_titles ||
     group === RECORD_GROUP.units ||
     group === RECORD_GROUP.timesheet_categories ||
     group === RECORD_GROUP.helpdesk_categories ||
@@ -1429,6 +1468,7 @@ function isRecordGroup(group: string): group is RecordGroup {
  */
 const RECORD_GROUP_PERMISSION: Record<RecordGroup, string> = {
   [RECORD_GROUP.positions]: 'hr.org.manage',
+  [RECORD_GROUP.job_titles]: 'hr.org.manage',
   // Units are part of the org's shape for the same reason departments are, so
   // they share the grant rather than introducing one of their own.
   [RECORD_GROUP.units]: 'hr.org.manage',
@@ -1447,6 +1487,7 @@ export function ReferenceDataTab() {
   const [deleting, setDeleting] = useState<RefDataItem | null>(null);
 
   const canManagePositions = can(RECORD_GROUP_PERMISSION[RECORD_GROUP.positions]);
+  const canManageJobTitles = can(RECORD_GROUP_PERMISSION[RECORD_GROUP.job_titles]);
   const canManageUnits = can(RECORD_GROUP_PERMISSION[RECORD_GROUP.units]);
   const canManageTimesheetCategories = can(
     RECORD_GROUP_PERMISSION[RECORD_GROUP.timesheet_categories]
@@ -1474,13 +1515,15 @@ export function ReferenceDataTab() {
       const res = await apiClient.get('/references');
       return res.data.data as {
         positions: PositionRecord[];
+        jobTitles: JobTitleRecord[];
         units: UnitRecord[];
       };
     },
-    enabled: canManagePositions || canManageUnits,
+    enabled: canManagePositions || canManageJobTitles || canManageUnits,
   });
 
   const positions = canManagePositions ? references?.positions : undefined;
+  const jobTitles = canManageJobTitles ? references?.jobTitles : undefined;
   const units = canManageUnits ? references?.units : undefined;
 
   // Project roles come from their own admin endpoint (assignment counts
@@ -1512,6 +1555,8 @@ export function ReferenceDataTab() {
   const canManageReferenceData = can('admin.settings.manage');
   const defaultRecordGroup: RecordGroup | null = canManagePositions
     ? RECORD_GROUP.positions
+    : canManageJobTitles
+      ? RECORD_GROUP.job_titles
     : canManageUnits
       ? RECORD_GROUP.units
       : canManageTimesheetCategories
@@ -1554,7 +1599,14 @@ export function ReferenceDataTab() {
       records.push({
         value: RECORD_GROUP.positions,
         label: 'Positions',
-        description: `Job titles on an employee's record. ${positions?.length ?? 0} defined.`,
+        description: `Organisational role and grade on an employee's record. ${positions?.length ?? 0} defined.`,
+      });
+    }
+    if (canManageJobTitles) {
+      records.push({
+        value: RECORD_GROUP.job_titles,
+        label: 'Job titles',
+        description: `Functional title, independent of position and grade. ${jobTitles?.length ?? 0} defined.`,
       });
     }
     if (canManageUnits) {
@@ -1592,7 +1644,7 @@ export function ReferenceDataTab() {
       });
     }
     return [...keyValue, ...records];
-  }, [groups, data, positions, units, categories, projectRoles, canManageReferenceData, canManagePositions, canManageUnits, canManageTimesheetCategories, canManageCategories, canManageProjectRoles]);
+  }, [groups, data, positions, jobTitles, units, categories, projectRoles, canManageReferenceData, canManagePositions, canManageJobTitles, canManageUnits, canManageTimesheetCategories, canManageCategories, canManageProjectRoles]);
 
   const deleteMutation = useMutation({
     mutationFn: async (item: RefDataItem) =>
@@ -1638,6 +1690,8 @@ export function ReferenceDataTab() {
 
         {recordGroup === RECORD_GROUP.positions ? (
           <PositionsPanel />
+        ) : recordGroup === RECORD_GROUP.job_titles ? (
+          <JobTitlesPanel />
         ) : recordGroup === RECORD_GROUP.units ? (
           <UnitsPanel />
         ) : recordGroup === RECORD_GROUP.timesheet_categories ? (

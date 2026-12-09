@@ -118,6 +118,9 @@ export interface OrgNode {
   departmentName: string | null;
   departmentCode: string | null;
   positionName: string | null;
+  /** Grade copied from the position, so the chart can show G3 without a second lookup. */
+  gradeCode: string | null;
+  jobTitleName: string | null;
   /** Raw edge — set even when the manager is inactive and thus absent from `nodes`. */
   directManagerId: number | null;
   roles: string[];
@@ -167,7 +170,8 @@ export async function loadOrgTree(): Promise<OrgTree> {
         departmentId: true,
         directManagerId: true,
         department: { select: { name: true, code: true } },
-        position: { select: { name: true } },
+        position: { select: { name: true, gradeCode: true, gradeLevel: true } },
+        jobTitle: { select: { name: true } },
       },
       orderBy: { name: "asc" },
     }),
@@ -214,6 +218,8 @@ export async function loadOrgTree(): Promise<OrgTree> {
     departmentName: user.department?.name ?? null,
     departmentCode: user.department?.code ?? null,
     positionName: user.position?.name ?? null,
+    gradeCode: user.position?.gradeCode ?? (user.position?.gradeLevel != null ? `G${user.position.gradeLevel}` : null),
+    jobTitleName: user.jobTitle?.name ?? null,
     directManagerId: user.directManagerId,
     roles: rolesByUser.get(user.id) ?? [],
     reportIds: [],

@@ -34,7 +34,7 @@ const snapshotDir = [
 
 /** Same order as export-snapshot.mjs — parents before children. */
 const TABLES = [
-  "department", "unit", "position", "employmentType", "projectType", "projectRole",
+  "department", "unit", "position", "jobTitle", "employmentType", "projectType", "projectRole",
   "permission", "role", "roleHasPermission", "modelHasRole", "modelHasPermission",
   "user", "notificationPreference", "team", "teamMember",
   "referenceData", "referenceNumberConfig",
@@ -57,6 +57,7 @@ const TABLES = [
   "purchaseOrder", "purchaseOrderItem", "directPurchase",
   "goodsReceipt", "goodsReceiptItem", "payment", "paymentAttachment", "asset",
   "helpdeskTicket", "helpdeskComment", "helpdeskAttachment", "helpdeskPortalSession",
+  "careerPortalSession", "hiringRequest", "hiringApplication",
   "aiConversation", "aiMessage", "aiAttachment", "kbDocument", "kbChunk", "kbPrompt", "aiUsageLog",
   "approvalRequest", "notification", "activityLog", "setting",
 ];
@@ -153,6 +154,7 @@ export async function restoreSnapshot() {
     // guess it at runtime.
     const TABLE_NAMES: Record<string, string> = {
       department: "departments", unit: "units", position: "positions",
+      jobTitle: "job_titles",
       employmentType: "employment_types", projectType: "project_types",
       projectRole: "project_roles", permission: "permissions", role: "roles",
       roleHasPermission: "role_has_permissions", modelHasRole: "model_has_roles",
@@ -193,6 +195,8 @@ export async function restoreSnapshot() {
       helpdeskTicket: "helpdesk_tickets", helpdeskComment: "helpdesk_comments",
       helpdeskAttachment: "helpdesk_attachments",
       helpdeskPortalSession: "helpdesk_portal_sessions",
+      careerPortalSession: "career_portal_sessions", hiringRequest: "hiring_requests",
+      hiringApplication: "hiring_applications",
       aiConversation: "ai_conversations", aiMessage: "ai_messages",
       aiAttachment: "ai_attachments", kbDocument: "kb_documents",
       kbChunk: "kb_chunks", kbPrompt: "kb_prompts", aiUsageLog: "ai_usage_logs",

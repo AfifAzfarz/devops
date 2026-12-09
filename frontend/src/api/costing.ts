@@ -35,6 +35,7 @@ export interface ResourceAssignment {
   teamAssignmentId: number | null;
   name: string;
   positionCode: string;
+  // Dialog takes an hourly rate and stores hourly × 8 (one 8-hour working day).
   costPerDay: string | number;
   weeksRequired: string | number;
   daysPerWeek: number;

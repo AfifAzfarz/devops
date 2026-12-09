@@ -41,6 +41,11 @@ export interface AiGatewayConfig {
   embedModel: string;
   /** Vector dimension the kb_chunks column was created with. */
   embeddingDim: number;
+  /**
+   * Sampling temperature for chat. Lower = more deterministic wording;
+   * a small model tends to produce clipped phrases at high temperatures.
+   */
+  temperature: number;
   /** Default per-user chat-requests-per-hour cap (user override can lower/raise). */
   defaultHourlyLimit: number;
   /** Default per-user tokens-per-day cap. */
@@ -55,6 +60,7 @@ const DEFAULTS = {
   visionModel: process.env.AI_GATEWAY_VISION_MODEL || "qwen2.5vl:7b",
   embedModel: process.env.AI_GATEWAY_EMBED_MODEL || "bge-large-en-v1.5",
   embeddingDim: Number(process.env.AI_GATEWAY_EMBEDDING_DIM) || 1024,
+  temperature: Number(process.env.AI_GATEWAY_TEMPERATURE) || 0.3,
   defaultHourlyLimit: Number(process.env.AI_GATEWAY_HOURLY_LIMIT) || 30,
   defaultDailyTokenLimit: Number(process.env.AI_GATEWAY_DAILY_TOKEN_LIMIT) || 200_000,
 };
@@ -79,6 +85,10 @@ export async function getAiConfig(): Promise<AiGatewayConfig> {
     visionModel: String(read("visionModel") ?? DEFAULTS.visionModel),
     embedModel: String(read("embedModel") ?? DEFAULTS.embedModel),
     embeddingDim: coerceNumber(read("embeddingDim"), DEFAULTS.embeddingDim),
+    temperature: (() => {
+      const n = Number(read("temperature"));
+      return Number.isFinite(n) && n >= 0 && n <= 2 ? n : DEFAULTS.temperature;
+    })(),
     defaultHourlyLimit: coerceNumber(read("defaultHourlyLimit"), DEFAULTS.defaultHourlyLimit),
     defaultDailyTokenLimit: coerceNumber(
       read("defaultDailyTokenLimit"),
@@ -102,6 +112,7 @@ export function toPublicConfig(config: AiGatewayConfig): AiGatewayPublicConfig {
     visionModel: config.visionModel,
     embedModel: String(config.embedModel),
     embeddingDim: config.embeddingDim,
+    temperature: config.temperature,
     defaultHourlyLimit: config.defaultHourlyLimit,
     defaultDailyTokenLimit: config.defaultDailyTokenLimit,
     apiKeySet: Boolean(config.apiKey),

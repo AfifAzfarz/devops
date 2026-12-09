@@ -268,6 +268,8 @@ function subjectLink(module: string, subjectType: string, subjectId: number): st
       return `/procurement/payments?open=${subjectId}`;
     case "BudgetItem":
       return `/procurement/budget?open=${subjectId}`;
+    case "HiringRequest":
+      return `/hr/hiring?open=${subjectId}`;
     default:
       return moduleLink(module);
   }
@@ -287,6 +289,8 @@ function moduleLink(module: string): string {
       return "/procurement/payments";
     case "deployment":
       return "/devops/deployments";
+    case "hiring":
+      return "/hr/hiring";
     default:
       return "/approvals";
   }
@@ -531,6 +535,30 @@ async function applyDecision(params: {
       }
 
       return { subjectStatus: approved ? "approved" : "rejected" };
+    }
+
+    case "HiringRequest": {
+      const request = await prisma.hiringRequest.findFirst({
+        where: { id: subjectId, deletedAt: null },
+        select: { id: true, status: true, metadata: true },
+      });
+      if (!request || request.status !== "under_review") {
+        throw new AppError(409, "This hiring request is not waiting for a decision");
+      }
+      const metadata = {
+        ...((request.metadata as Record<string, unknown> | null) ?? {}),
+        decidedAt: new Date().toISOString(),
+        decision: action,
+        decidedBy: approverId,
+      };
+      const updated = await prisma.hiringRequest.update({
+        where: { id: subjectId },
+        data: approved
+          ? { status: "approved", approvedById: approverId, approvedAt: new Date(), metadata }
+          : { status: "rejected", rejectReason: comment ?? "Rejected", metadata },
+        select: { status: true },
+      });
+      return { subjectStatus: updated.status };
     }
 
     case "RequisitionForm": {

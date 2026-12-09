@@ -60,7 +60,8 @@ interface ReferenceData {
   departments: { id: number; name: string; code: string }[];
   // `grade_level` is an Int column (`positions.grade_level`); it was typed as a
   // string here, which happened to work only because nothing compared it.
-  positions: { id: number; name: string; gradeLevel?: number | null }[];
+  positions: { id: number; name: string; gradeCode?: string | null; gradeLevel?: number | null }[];
+  jobTitles: { id: number; name: string }[];
   employmentTypes: { id: number; name: string }[];
   /**
    * Units, each owned by exactly one department. Fetched with the rest of the
@@ -90,11 +91,13 @@ interface UserDetail {
   departmentId: number | null;
   unitId: number | null;
   positionId: number | null;
+  jobTitleId: number | null;
   employmentTypeId: number | null;
   directManagerId: number | null;
   department: { id: number; name: string; code: string } | null;
   unit: { id: number; name: string; code: string | null } | null;
-  position: { id: number; name: string; gradeLevel: number | null } | null;
+  position: { id: number; name: string; gradeCode: string | null; gradeLevel: number | null } | null;
+  jobTitle: { id: number; name: string } | null;
   employmentType: { id: number; name: string } | null;
   directManager: { id: number; publicId: string | null; name: string; email: string } | null;
   subordinates: { id: number; publicId: string | null; name: string; email: string }[];
@@ -110,6 +113,7 @@ interface FormState {
   departmentId: string;
   unitId: string;
   positionId: string;
+  jobTitleId: string;
   employmentTypeId: string;
   directManagerId: string;
   joinDate: string;
@@ -138,6 +142,7 @@ function formFrom(user: UserDetail): FormState {
     departmentId: user.departmentId != null ? String(user.departmentId) : '',
     unitId: user.unitId != null ? String(user.unitId) : '',
     positionId: user.positionId != null ? String(user.positionId) : '',
+    jobTitleId: user.jobTitleId != null ? String(user.jobTitleId) : '',
     employmentTypeId: user.employmentTypeId != null ? String(user.employmentTypeId) : '',
     directManagerId: user.directManagerId != null ? String(user.directManagerId) : '',
     joinDate: toDateInput(user.joinDate),
@@ -158,6 +163,7 @@ function diff(user: UserDetail, form: FormState): Record<string, unknown> {
   // taken out of a unit without leaving the department.
   if (num(form.unitId) !== user.unitId) payload.unitId = num(form.unitId);
   if (num(form.positionId) !== user.positionId) payload.positionId = num(form.positionId);
+  if (num(form.jobTitleId) !== user.jobTitleId) payload.jobTitleId = num(form.jobTitleId);
   if (num(form.employmentTypeId) !== user.employmentTypeId) {
     payload.employmentTypeId = num(form.employmentTypeId);
   }
@@ -569,7 +575,11 @@ export function UserDetailPage() {
               {!user.isActive && <Badge variant="destructive">Inactive</Badge>}
             </span>
           }
-          description={user.position?.name ?? 'No position assigned'}
+          description={[
+            user.jobTitle?.name,
+            user.position?.name,
+            user.position?.gradeCode ?? (user.position?.gradeLevel != null ? `G${user.position.gradeLevel}` : null),
+          ].filter(Boolean).join(' · ') || 'No job title or position assigned'}
           icon={UserCheck}
         >
           {canDelete && (
@@ -732,6 +742,26 @@ export function UserDetailPage() {
                     .
                   </p>
                 )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className='dark:text-gray-400 text-gray-500'>Job title</Label>
+                <RichListBox
+                  value={form.jobTitleId}
+                  onChange={(value) => setField('jobTitleId', value)}
+                  disabled={!canManage}
+                  placeholder="No job title"
+                  searchPlaceholder="Search job titles…"
+                  emptyMessage="No job title matches that search."
+                  items={(references?.jobTitles ?? []).map((title) => ({
+                    value: String(title.id),
+                    label: title.name,
+                  }))}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  The functional title. Independent of position and grade — add titles under{' '}
+                  <Link to="/hr/positions" className="text-primary hover:underline">Positions</Link>.
+                </p>
               </div>
 
               <div className="space-y-1.5">

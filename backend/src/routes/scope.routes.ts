@@ -21,6 +21,31 @@ const router = Router();
  */
 
 const MAX_DEPTH = 3;
+const HOURS_PER_WORKING_DAY = 8;
+
+/**
+ * Working dates in [start, end], both inclusive. Scope dates are stored as
+ * UTC instants; counting in UTC keeps a timeline bar from gaining or losing a
+ * day near midnight. There is no holiday calendar in the platform, so weekends
+ * are the only excluded days.
+ */
+function workingDays(start: unknown, end: unknown): number {
+  if (!start || !end) return 0;
+  const from = new Date(start as string);
+  const to = new Date(end as string);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return 0;
+
+  const first = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate());
+  const last = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate());
+  if (first > last) return 0;
+
+  let count = 0;
+  for (let day = first; day <= last; day += 86_400_000) {
+    const weekday = new Date(day).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) count += 1;
+  }
+  return count;
+}
 
 const dateSchema = z
   .string()
@@ -257,9 +282,10 @@ router.get(
         select: scopeSelect,
       });
 
-      // Logged hours roll up from the time entries of each item's linked
-      // tasks (whatever their approval state — a draft entry is still work
-      // someone did). Parents fold up their subtree below.
+      // Allocated hours come from each leaf's timeline (working days × 8h);
+      // logged hours come from time entries on its linked tasks (whatever the
+      // approval state — a draft entry is still work someone did). Parents
+      // fold up their subtree below.
       const [hourRows, taskCounts, doneCounts] = await Promise.all([
         prisma.projectTask.findMany({
           where: { projectId, scopeItemId: { not: null } },
@@ -283,6 +309,15 @@ router.get(
       ]);
 
       const hoursByItem = new Map<number, number>();
+      // Only innermost items get hours from their own timeline. Parents fold
+      // their children below, so a parent's own dates never double-count.
+      const allocatedByItem = new Map<number, number>();
+      const parentIds = new Set(items.map((item) => item.parentId).filter(Boolean));
+      for (const item of items) {
+        if (parentIds.has(item.id)) continue;
+        const own = workingDays(item.startDate, item.endDate) * HOURS_PER_WORKING_DAY;
+        if (own > 0) allocatedByItem.set(item.id, own);
+      }
       for (const task of hourRows) {
         if (!task.scopeItemId) continue;
         const sum = task.timeEntries.reduce((acc, e) => acc + Number(e.hours), 0);
@@ -299,17 +334,21 @@ router.get(
           childrenOf.get(item.parentId)!.push(item.id);
         }
       }
-      const roll = (id: number): { hours: number; tasks: number; done: number } => {
+      const roll = (
+        id: number
+      ): { hours: number; tasks: number; done: number; allocated: number } => {
         const own = {
           hours: hoursByItem.get(id) ?? 0,
           tasks: countByItem.get(id) ?? 0,
           done: doneByItem.get(id) ?? 0,
+          allocated: allocatedByItem.get(id) ?? 0,
         };
         for (const child of childrenOf.get(id) ?? []) {
           const sub = roll(child);
           own.hours += sub.hours;
           own.tasks += sub.tasks;
           own.done += sub.done;
+          own.allocated += sub.allocated;
         }
         return own;
       };
@@ -320,6 +359,7 @@ router.get(
         loggedHours: rollupById.get(item.id)!.hours,
         taskCount: rollupById.get(item.id)!.tasks,
         doneTaskCount: rollupById.get(item.id)!.done,
+        allocatedHours: rollupById.get(item.id)!.allocated,
       }));
 
       res.status(200).json({ success: true, data: withRollups, message: "Scope retrieved" });

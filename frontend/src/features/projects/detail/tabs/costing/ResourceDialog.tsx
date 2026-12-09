@@ -9,11 +9,17 @@ import type { ResourceAssignment, ResourcePayload } from '@/api/costing';
 /**
  * Add/edit one row of the resources cost block (person × rate × weeks).
  *
+ * The rate is entered per hour; the costing sheet stores and presents a daily
+ * rate (8 hours/day), which is also the basis for the budget calculation.
+ *
  * The name is a searchable picker over every active system user; adding one
  * also enrolls them on the project team (with the chosen project role) — the
  * save handler does that after the costing line lands. Users already on the
  * team are offered but marked.
  */
+
+const HOURS_PER_WORKING_DAY = 8;
+const round2 = (value: number) => Math.round(value * 100) / 100;
 
 export interface ResourceDialogUser {
   id: number;
@@ -57,7 +63,7 @@ export function ResourceDialog({
   const [roleId, setRoleId] = useState('');
   const [users, setUsers] = useState<ResourceDialogUser[]>([]);
   const [roles, setRoles] = useState<ResourceDialogRole[]>([]);
-  const [costPerDay, setCostPerDay] = useState('0');
+  const [costPerHour, setCostPerHour] = useState('0');
   const [weeksRequired, setWeeksRequired] = useState('0');
   const [daysPerWeek, setDaysPerWeek] = useState('5');
   const [remarks, setRemarks] = useState('');
@@ -100,7 +106,7 @@ export function ResourceDialog({
             : ''
     );
     setRoleId('');
-    setCostPerDay(resource ? String(resource.costPerDay) : '0');
+    setCostPerHour(resource ? String(round2(Number(resource.costPerDay) / HOURS_PER_WORKING_DAY)) : '0');
     setWeeksRequired(resource ? String(resource.weeksRequired) : '0');
     setDaysPerWeek(resource ? String(resource.daysPerWeek) : '5');
     setRemarks(resource?.remarks ?? '');
@@ -110,7 +116,8 @@ export function ResourceDialog({
 
   const selectedUser = users.find((candidate) => String(candidate.id) === userId);
   const selectedRole = roles.find((role) => String(role.id) === roleId);
-  const budget = Number(costPerDay || 0) * Number(weeksRequired || 0) * Number(daysPerWeek || 5);
+  const costPerDay = round2(Number(costPerHour || 0) * HOURS_PER_WORKING_DAY);
+  const budget = costPerDay * Number(weeksRequired || 0) * Number(daysPerWeek || 5);
 
   const handleSubmit = () => {
     if (!userId) return;
@@ -121,7 +128,7 @@ export function ResourceDialog({
       positionCode: position,
       teamAssignmentId: resource?.teamAssignmentId ?? null,
       name: selectedUser?.name ?? '',
-      costPerDay: Number(costPerDay || 0),
+      costPerDay,
       weeksRequired: Number(weeksRequired || 0),
       daysPerWeek: Number(daysPerWeek || 5),
       remarks: remarks.trim() || null,
@@ -190,16 +197,26 @@ export function ResourceDialog({
       )}
       <div className="grid grid-cols-3 gap-4">
         <div className="space-y-2">
-          <Label className='dark:text-gray-400 text-gray-800'>Cost / Day</Label>
-          <Input type="number" min={0} step="any" value={costPerDay} onChange={(e) => setCostPerDay(e.target.value)} />
+          <Label className='dark:text-gray-400 text-gray-800'>Cost / Hour</Label>
+          <Input
+            type="number"
+            min={0}
+            step="0.01"
+            value={costPerHour}
+            placeholder="0.00"
+            onChange={(e) => setCostPerHour(e.target.value)}
+          />
+          <small className="block text-[11px] text-muted-foreground">
+            Cost / Day = 8 × this rate
+          </small>
         </div>
         <div className="space-y-2">
           <Label className='dark:text-gray-400 text-gray-800'>Weeks</Label>
-          <Input type="number" min={0} step="any" value={weeksRequired} onChange={(e) => setWeeksRequired(e.target.value)} />
+          <Input type="number" min={0} step="any" value={weeksRequired} placeholder="0" onChange={(e) => setWeeksRequired(e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label className='dark:text-gray-400 text-gray-800'>Days / Week</Label>
-          <Input type="number" min={1} max={7} value={daysPerWeek} onChange={(e) => setDaysPerWeek(e.target.value)} />
+          <Input type="number" min={1} max={7} value={daysPerWeek} placeholder="5" onChange={(e) => setDaysPerWeek(e.target.value)} />
         </div>
       </div>
       <div className="flex justify-end text-sm text-muted-foreground">

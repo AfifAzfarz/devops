@@ -552,3 +552,57 @@ export function portalTicketAckEmail(  contactName: string,
     `,
   };
 }
+
+export function careersOtpEmail(otp: string): { subject: string; html: string } {
+  return {
+    subject: "Your Careers Portal access code",
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2>Careers Portal</h2>
+        <p>Use this code to submit your job application:</p>
+        <p style="font-size: 28px; letter-spacing: 6px; font-weight: bold;">${otp}</p>
+        <p style="color: #64748b; font-size: 12px;">The code expires in 10 minutes. If you did not request it, ignore this email.</p>
+      </div>
+    `,
+  };
+}
+
+export function careersApplicationAckEmail(
+  contactName: string,
+  applicationNumber: string,
+  jobTitle: string
+): { subject: string; html: string } {
+  return {
+    subject: `${applicationNumber} — Application received`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2>Application received</h2>
+        <p>Hi ${contactName || "there"},</p>
+        <p>We received your application for <strong>${jobTitle}</strong>.</p>
+        <p>Reference: <strong>${applicationNumber}</strong></p>
+        <p style="color: #64748b; font-size: 12px;">No further action is needed. HR will contact you if your application moves forward.</p>
+      </div>
+    `,
+  };
+}
+
+export function hiringOnboardingEmail(
+  name: string,
+  employeeId: string,
+  setupUrl: string,
+  email: string
+): { subject: string; html: string } {
+  return {
+    subject: "Welcome — set up your MyWork account",
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2>Welcome aboard, ${name}</h2>
+        <p>Your employee number is <strong>${employeeId}</strong>.</p>
+        <p>Use the link below to set your password and sign in. The link is single-use.</p>
+        <p><a href="${setupUrl}" style="background:#1e40af;color:white;padding:10px 18px;text-decoration:none;border-radius:6px;">Set up my account</a></p>
+        <p style="color: #64748b; font-size: 12px;">Sign in with ${email} after setting your password.</p>
+        <p style="color: #64748b; font-size: 12px;">If you did not expect this invitation, contact HR.</p>
+      </div>
+    `,
+  };
+}

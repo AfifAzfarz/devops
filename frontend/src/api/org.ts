@@ -18,6 +18,8 @@ export interface OrgNode {
   departmentName: string | null;
   departmentCode: string | null;
   positionName: string | null;
+  gradeCode: string | null;
+  jobTitleName: string | null;
   /** Raw edge — set even when the manager is inactive, so it can differ from tree placement. */
   directManagerId: number | null;
   roles: string[];

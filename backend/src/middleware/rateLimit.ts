@@ -81,6 +81,31 @@ export const vendorQuoteUploadLimiter = makeLimiter({
   message: "Too many uploads. Try again later.",
 });
 
+/** Public careers portal: reads, OTP and application submission. */
+export const careerReadLimiter = makeLimiter({
+  windowMs: HOUR,
+  max: 120,
+  message: "Too many requests. Try again later.",
+});
+
+export const careerOtpRequestLimiter = makeLimiter({
+  windowMs: HOUR,
+  max: 5,
+  message: "Too many code requests. Try again later.",
+});
+
+export const careerOtpConfirmLimiter = makeLimiter({
+  windowMs: HOUR,
+  max: 10,
+  message: "Too many verification attempts. Try again later.",
+});
+
+export const careerApplyLimiter = makeLimiter({
+  windowMs: HOUR,
+  max: 5,
+  message: "Too many applications submitted from this address. Try again later.",
+});
+
 /**
  * IP-level backstop for AI chat. The real per-user control is the DB-backed
  * quota (services/aiQuota.service.ts) — this only stops one address from

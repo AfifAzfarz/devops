@@ -23,6 +23,8 @@ import budgetRoutes from "./budget.routes.js";
 import requisitionRoutes from "./requisition.routes.js";
 import helpdeskRoutes from "./helpdesk.routes.js";
 import helpdeskPortalRoutes from "./helpdesk.public.routes.js";
+import careersPublicRoutes from "./careersPublic.routes.js";
+import hiringRoutes from "./hiring.routes.js";
 import vendorPortalRoutes from "./vendorPortal.routes.js";
 import brandingRoutes from "./branding.routes.js";
 import taskRoutes from "./task.routes.js";
@@ -89,6 +91,11 @@ router.use("/helpdesk", helpdeskRoutes);
 // Public portal — mounted beside (not inside) the authenticated helpdesk
 // router so its routes carry no `authenticate` middleware by construction.
 router.use("/helpdesk/portal", helpdeskPortalRoutes);
+// Public careers site — anonymous OTP/upload routes with a separate session
+// store from the helpdesk portal.
+router.use("/careers", careersPublicRoutes);
+// Staff hiring requests, openings and applicant review (authenticated).
+router.use("/hr/hiring", hiringRoutes);
 // Vendor quotation portal — same pattern: no `authenticate`; the invitation
 // token is the only credential.
 router.use("/vendor-portal", vendorPortalRoutes);

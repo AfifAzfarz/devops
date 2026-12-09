@@ -176,21 +176,16 @@ Then open `https://your-domain.com` in a browser and log in with the admin accou
 
 ## 8. Redeploying After Code Changes
 
+Do **not** run `npm run db:seed:built` on an update. That command clears every table and restores the snapshot. Use the update script instead. It builds the new images, applies `prisma db push` to the live database *before* the new API starts, upserts any new permissions or reference rows, and never reseeds.
+
 ```bash
 git pull
-
-# Rebuild and restart whatever changed:
-docker compose up -d --build backend      # backend code changed
-docker compose up -d --build frontend     # frontend code or VITE_* vars changed
-
-# If the Prisma schema changed:
-docker compose exec backend npx prisma db push
+bash scripts/deploy-update.sh
 ```
 
-> ⚠️ The backend image does **not** pick up new code automatically — a stale image is the most common cause of "new API route returns 404" after a pull. When unsure, rebuild both apps:
-> ```bash
-> docker compose up -d --build
-> ```
+Rebuilding first and only then pushing the schema is what made login fail: the new Prisma client selected `job_title_id` before that column existed. The script pushes the schema from the new image while the old API is still serving, then swaps containers.
+
+If `prisma db push` reports a data-loss change, it stops. Do not pass `--accept-data-loss` or `--force-reset` unless you have a backup and mean to drop data. `SKIP_ENSURE=1` skips only the additive upserts; it still does not seed.
 
 ---
 
@@ -223,8 +218,9 @@ cat backup_2026-01-01.sql | docker compose exec -T database psql -U devops devop
 |---|---|
 | `devops-nginx` exits immediately | TLS certs missing from `nginx/certs/`. Provide `fullchain.pem` + `privkey.pem` (§4), or comment out the 443 block for an HTTP-only run. |
 | `curl http://localhost/health` → connection refused | `nginx` or `backend` not up — `docker compose ps`, check `docker compose logs backend`. |
-| New API routes return 404 after `git pull` | Stale backend image — `docker compose up -d --build backend` (§8). |
+| New API routes return 404 after `git pull` | Stale image. Run `bash scripts/deploy-update.sh` (§8), not a rebuild alone. |
+| Login fails after a schema change | New API started before `prisma db push`. Run §8. Do **not** reseed a live database. |
 | Frontend still calls the old API URL | `VITE_API_URL` / `VITE_SOCKET_URL` are baked in at build time — rebuild the frontend image. |
 | Backend can't reach the database | Postgres healthcheck failing or wrong `POSTGRES_PASSWORD` in `.env`; backend builds `DATABASE_URL` from those vars. |
 | Port 80/443 already in use | Another service (e.g. host nginx/certbot) is bound — stop it or change the published ports in `docker-compose.yml`. |
-| Login rejected with correct password | Database not seeded — run §6. |
+| Login rejected with correct password on a **new** database | Database not seeded — run §6 once. On an already-live database, never reseed; use §8. |

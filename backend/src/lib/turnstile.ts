@@ -13,11 +13,15 @@ const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverif
  */
 export async function verifyTurnstile(
   response: unknown,
-  ip?: string
+  ip?: string,
+  secretOverride?: string | null
 ): Promise<boolean> {
   if (typeof response !== "string" || !response) return false;
 
-  const { turnstileSecretKey } = await getPortalConfig();
+  const turnstileSecretKey =
+    secretOverride !== undefined
+      ? secretOverride
+      : (await getPortalConfig()).turnstileSecretKey;
   if (!turnstileSecretKey) {
     // No secret configured at all: allow only outside production so a fresh
     // dev database (no settings rows) is not bricked. Production must set

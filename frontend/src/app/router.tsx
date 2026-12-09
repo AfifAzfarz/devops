@@ -10,6 +10,9 @@ import { PortalSubmitPage } from '@/features/portal/PortalSubmitPage';
 import { PortalTrackPage } from '@/features/portal/PortalTrackPage';
 import { PortalTicketDetailPage } from '@/features/portal/PortalTicketDetailPage';
 import { VendorQuotePage } from '@/features/vendorPortal/VendorQuotePage';
+import { CareersLayout } from '@/features/careers/CareersLayout';
+import { CareersJobsPage } from '@/features/careers/CareersJobsPage';
+import { CareersApplyPage } from '@/features/careers/CareersApplyPage';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 
 /**
@@ -58,6 +61,13 @@ export function AppRouter() {
           <Route index element={<PortalSubmitPage />} />
           <Route path="track" element={<PortalTrackPage />} />
           <Route path="tickets/:publicId" element={<PortalTicketDetailPage />} />
+        </Route>
+
+        {/* Public careers site — anonymous email+OTP applications on a
+            dedicated hostname; no staff auth or socket connection. */}
+        <Route path="/careers" element={<CareersLayout />}>
+          <Route index element={<CareersJobsPage />} />
+          <Route path="apply/:publicId" element={<CareersApplyPage />} />
         </Route>
 
         {/* Public vendor quotation page. Same reasoning as the helpdesk

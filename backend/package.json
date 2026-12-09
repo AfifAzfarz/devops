@@ -12,12 +12,14 @@
     "db:reset": "prisma db push --force-reset && node prisma/run-seed.mjs",
     "db:seed:users": "node prisma/run-seed.mjs users",
     "db:seed:built": "node dist-seed/prisma/seed.js",
+    "db:ensure:built": "node dist-seed/prisma/seed.js",
     "db:seed:users:built": "node dist-seed/prisma/add-test-users.js",
     "seed:build": "tsc -p tsconfig.seed.json"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "@types/multer": "^2.2.0",
+    "@types/sanitize-html": "^2.16.2",
     "axios": "^1.7.7",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.6",
@@ -33,6 +35,7 @@
     "nodemailer": "^6.9.0",
     "pdf-parse": "^2.4.5",
     "pdfkit": "^0.15.0",
+    "sanitize-html": "^2.13.1",
     "slugify": "^1.6.6",
     "socket.io": "^4.8.3",
     "zod": "^3.23.0"
