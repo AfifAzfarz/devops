@@ -359,6 +359,8 @@ export async function listTicketsForEmail(email: string) {
       slug: true,
       status: true,
       priority: true,
+      slaResponseAt: true,
+      slaResolutionAt: true,
       createdAt: true,
       updatedAt: true,
       resolvedAt: true,

@@ -221,6 +221,67 @@ const POLICY_MODULES = [
 const moduleLabel = (value?: string | null) =>
   POLICY_MODULES.find((item) => item.value === value)?.label ?? 'Requisition';
 
+/**
+ * Matching chain each module walks, in the order `findMatchingPolicy` /
+ * `resolveModuleApprovers` try them. Rendered above every module's policies so
+ * the cards below can be read as "this is the rule that will be picked".
+ */
+const MODULE_FLOW: Record<string, { steps: string[]; note: string }> = {
+  requisition: {
+    steps: ['Budget Type + Department', 'Budget Type only', 'Department only', 'Global policy'],
+    note: 'The matched policy\'s first tier containing the amount decides how many approvers, in order, must sign off.',
+  },
+  'purchase-order': {
+    steps: ['Department', 'Global policy'],
+    note: 'The matched policy\'s first tier containing the order amount decides the number of signatures.',
+  },
+  'direct-purchase': {
+    steps: ['Department', 'Global policy'],
+    note: 'The matched policy\'s first tier containing the purchase amount decides the number of signatures.',
+  },
+  payment: {
+    steps: ['Department', 'Global policy'],
+    note: 'The matched policy\'s first tier containing the payment amount decides the number of signatures.',
+  },
+  hiring: {
+    steps: ['Department', 'Global policy'],
+    note: 'With a salary estimate, the matching tier decides signatures. Without one, the policy\'s "approvals without an amount" count is used. The requester never signs their own request.',
+  },
+};
+
+/** One module's matching chain, as a compact horizontal flow. */
+function MatchingFlow({ module }: { module: string }) {
+  const flow = MODULE_FLOW[module] ?? MODULE_FLOW.requisition;
+  return (
+    <div className="flex gap-3 rounded-lg border border-border/50 bg-muted/25 p-4">
+      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
+        <Info className="h-4 w-4 text-primary" />
+      </div>
+      <div className="space-y-1.5 text-sm">
+        <p className="font-medium">How a {moduleLabel(module).toLowerCase()} finds its policy</p>
+        <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground">
+          {flow.steps.map((step, index) => (
+            <li key={step} className="flex items-center gap-1.5">
+              {index > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground/60" />}
+              <span
+                className={cn(
+                  'rounded px-1.5 py-0.5 text-xs',
+                  index === 0
+                    ? 'bg-primary/10 font-medium text-primary'
+                    : 'bg-background/60'
+                )}
+              >
+                {step}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="text-xs text-muted-foreground">{flow.note}</p>
+      </div>
+    </div>
+  );
+}
+
 export function ApprovalPoliciesTab() {
   const queryClient = useQueryClient();
   const [showDialog, setShowDialog] = useState(false);
@@ -248,47 +309,24 @@ export function ApprovalPoliciesTab() {
   const policies: ApprovalPolicy[] = data || [];
   const activeCount = policies.filter((p) => p.isActive).length;
 
+  // Group by module so each block can carry its own matching-flow explainer.
+  const grouped = useMemo(() => {
+    const map = new Map<string, ApprovalPolicy[]>();
+    for (const policy of policies) {
+      const key = policy.module || 'requisition';
+      const bucket = map.get(key);
+      if (bucket) bucket.push(policy);
+      else map.set(key, [policy]);
+    }
+    // Keep module order as the picker defines it; unknown modules trail.
+    const order: string[] = POLICY_MODULES.map((m) => m.value as string);
+    return [...map.entries()].sort(
+      (a, b) => (order.indexOf(a[0]) + 1 || 99) - (order.indexOf(b[0]) + 1 || 99)
+    );
+  }, [policies]);
+
   return (
     <div className="space-y-4">
-      {/* How matching works — one sentence per rule, so it reads as a spec
-          rather than a paragraph nobody finishes. */}
-      <div className="flex gap-3 rounded-lg border border-border/50 bg-muted/25 p-4">
-        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
-          <Info className="h-4 w-4 text-primary" />
-        </div>
-        <div className="space-y-1.5 text-sm">
-          <p className="font-medium">How a requisition finds its policy</p>
-          <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground">
-            {[
-              'Budget Type + Department',
-              'Budget Type only',
-              'Department only',
-              'Global policy',
-            ].map((step, index) => (
-              <li key={step} className="flex items-center gap-1.5">
-                {index > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground/60" />}
-                <span
-                  className={cn(
-                    'rounded px-1.5 py-0.5 text-xs',
-                    index === 0
-                      ? 'bg-primary/10 font-medium text-primary'
-                      : 'bg-background/60'
-                  )}
-                >
-                  {step}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <p className="text-xs text-muted-foreground">
-            The matching policy&apos;s first tier that contains the amount decides how many of the
-            approvers, in order, must sign off. The same policies also drive Purchase Order,
-            Direct Purchase and Payment approval chains — set <strong>Applies to</strong> on
-            each policy.
-          </p>
-        </div>
-      </div>
-
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-baseline gap-2">
           <p className="text-sm font-medium">
@@ -326,14 +364,21 @@ export function ApprovalPoliciesTab() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-4">
-          {policies.map((policy) => (
-            <PolicyCard
-              key={policy.id}
-              policy={policy}
-              onEdit={() => { setEditing(policy); setShowDialog(true); }}
-              onDelete={() => setDeleting(policy)}
-            />
+        <div className="space-y-6">
+          {grouped.map(([module, modulePolicies]) => (
+            <section key={module} className="space-y-3">
+              <MatchingFlow module={module} />
+              <div className="space-y-4">
+                {modulePolicies.map((policy) => (
+                  <PolicyCard
+                    key={policy.id}
+                    policy={policy}
+                    onEdit={() => { setEditing(policy); setShowDialog(true); }}
+                    onDelete={() => setDeleting(policy)}
+                  />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}

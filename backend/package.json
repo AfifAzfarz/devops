@@ -14,7 +14,8 @@
     "db:seed:built": "node dist-seed/prisma/seed.js",
     "db:ensure:built": "node dist-seed/prisma/seed.js",
     "db:seed:users:built": "node dist-seed/prisma/add-test-users.js",
-    "seed:build": "tsc -p tsconfig.seed.json"
+    "seed:build": "tsc -p tsconfig.seed.json",
+    "migrate:portal2u": "tsx scripts/migrate-portal2u.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -35,6 +36,7 @@
     "nodemailer": "^6.9.0",
     "pdf-parse": "^2.4.5",
     "pdfkit": "^0.15.0",
+    "pg": "^8.23.1",
     "sanitize-html": "^2.13.1",
     "slugify": "^1.6.6",
     "socket.io": "^4.8.3",
@@ -52,6 +54,7 @@
     "@types/node": "^22.0.0",
     "@types/nodemailer": "^6.4.0",
     "@types/pdfkit": "^0.13.9",
+    "@types/pg": "^8.23.1",
     "prisma": "^5.22.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"

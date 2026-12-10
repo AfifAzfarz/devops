@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/api/client';
 import { Button } from '@/components/ui/button';
@@ -8,13 +9,14 @@ import { FormDialog } from '@/components/ui/form-dialog';
 import { Label } from '@/components/ui/label';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
+import { RichListBox } from '@/components/ui/rich-listbox';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Can } from '@/components/Can';
 import { DataTable, type DataTableColumn } from '@/components/DataTable';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useReferenceData, toSelectOptions } from '@/hooks/useReferenceData';
 import { ProgressBar } from '@/components/progress-bar';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Building2, FolderKanban, Ban } from 'lucide-react';
 import toast from '@/lib/toast';
 
 interface InternalProject {
@@ -29,11 +31,14 @@ interface InternalProject {
   startDate?: string;
   expectedEndDate?: string;
   vendor?: { id: number; name: string };
-  project?: { id: number; name: string };
+  project?: { id: number; name: string; publicId?: string; isInternal?: boolean };
   assignedTo?: { id: number; name: string };
 }
 
+const NONE = 'none';
+
 export function InternalProjectListPage() {
+  const navigate = useNavigate();
   const { data: statusData } = useReferenceData('status_internal_project');
   const internalProjectStatuses = toSelectOptions(statusData);
 
@@ -43,14 +48,30 @@ export function InternalProjectListPage() {
   const [editingProject, setEditingProject] = useState<InternalProject | null>(null);
   const [startDate, setStartDate] = useState('');
   const [expectedEndDate, setExpectedEndDate] = useState('');
-
-  useEffect(() => {
-    setStartDate(editingProject?.startDate?.split('T')[0] || '');
-    setExpectedEndDate(editingProject?.expectedEndDate?.split('T')[0] || '');
-  }, [editingProject, isCreateOpen]);
+  const [vendorId, setVendorId] = useState(NONE);
+  const [projectId, setProjectId] = useState(NONE);
   const queryClient = useQueryClient();
 
-  const { data: projects = [], isLoading } = useQuery({
+  // Load pickers only when the dialog is open — avoids fetching on page load.
+  const { data: vendors = [] } = useQuery({
+    queryKey: ['vendors', 'for-internal-project'],
+    queryFn: async () => {
+      const res = await apiClient.get('/vendors', { params: { limit: 500 } });
+      return (res.data.data ?? []) as { id: number; name: string; email?: string | null }[];
+    },
+    enabled: isCreateOpen,
+  });
+
+  const { data: projects = [] } = useQuery({
+    queryKey: ['projects', 'for-internal-project'],
+    queryFn: async () => {
+      const res = await apiClient.get('/projects', { params: { limit: 200 } });
+      return (res.data.data ?? []) as { id: number; name: string; status?: string }[];
+    },
+    enabled: isCreateOpen,
+  });
+
+  const { data: rows = [], isLoading } = useQuery({
     queryKey: ['internalProjects', search, statusFilter],
     queryFn: () => {
       const params = new URLSearchParams();
@@ -67,6 +88,7 @@ export function InternalProjectListPage() {
       setIsCreateOpen(false);
       toast.success('Internal project created');
     },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to create internal project'),
   });
 
   const updateMutation = useMutation({
@@ -77,6 +99,7 @@ export function InternalProjectListPage() {
       setEditingProject(null);
       toast.success('Internal project updated');
     },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to update internal project'),
   });
 
   const deleteMutation = useMutation({
@@ -85,6 +108,7 @@ export function InternalProjectListPage() {
       queryClient.invalidateQueries({ queryKey: ['internalProjects'] });
       toast.success('Internal project deleted');
     },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to delete internal project'),
   });
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -93,8 +117,8 @@ export function InternalProjectListPage() {
       name: formData.get('name'),
       description: formData.get('description') || null,
       scopeOfWork: formData.get('scopeOfWork') || null,
-      vendorId: formData.get('vendorId') ? parseInt(formData.get('vendorId') as string) : null,
-      projectId: formData.get('projectId') ? parseInt(formData.get('projectId') as string) : null,
+      vendorId: vendorId !== NONE ? parseInt(vendorId) : null,
+      projectId: projectId !== NONE ? parseInt(projectId) : null,
       totalValue: parseFloat(formData.get('totalValue') as string) || 0,
       startDate: startDate || null,
       expectedEndDate: expectedEndDate || null,
@@ -111,6 +135,14 @@ export function InternalProjectListPage() {
     setIsCreateOpen(open);
     if (!open) {
       setEditingProject(null);
+      setVendorId(NONE);
+      setProjectId(NONE);
+    } else if (editingProject) {
+      setVendorId(editingProject.vendor ? String(editingProject.vendor.id) : NONE);
+      setProjectId(editingProject.project ? String(editingProject.project.id) : NONE);
+    } else {
+      setVendorId(NONE);
+      setProjectId(NONE);
     }
   };
 
@@ -165,10 +197,10 @@ export function InternalProjectListPage() {
       header: 'Actions',
       render: (p) => (
         <div className="flex gap-1">
-          <Button variant="ghost" size="sm" onClick={() => { setEditingProject(p); setIsCreateOpen(true); }}>
+          <Button variant="ghost" size="sm" title="Edit" onClick={() => { setEditingProject(p); setIsCreateOpen(true); }}>
             <Pencil className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => deleteMutation.mutate(p.id)}>
+          <Button variant="ghost" size="sm" title="Delete" onClick={() => deleteMutation.mutate(p.id)}>
             <Trash2 className="h-4 w-4 text-destructive" />
           </Button>
         </div>
@@ -198,21 +230,76 @@ export function InternalProjectListPage() {
         isSubmitting={createMutation.isPending || updateMutation.isPending}
       >
         <div className="grid grid-cols-2 gap-4">
-          <div className="col-span-2"><Label>Name *</Label><Input name="name" defaultValue={editingProject?.name} required /></div>
-          <div className="col-span-2"><Label>Description</Label><Textarea name="description" defaultValue={editingProject?.description} /></div>
-          <div className="col-span-2"><Label>Scope of Work</Label><Textarea name="scopeOfWork" defaultValue={editingProject?.scopeOfWork} /></div>
-          <div><Label>Vendor ID</Label><Input name="vendorId" type="number" defaultValue={editingProject?.vendor?.id} /></div>
-          <div><Label>Parent Project ID</Label><Input name="projectId" type="number" defaultValue={editingProject?.project?.id} /></div>
-          <div><Label>Total Value (MYR)</Label><Input name="totalValue" type="number" step="0.01" defaultValue={editingProject?.totalValue} /></div>
-          <div><Label>Start Date</Label><DatePicker value={startDate} onChange={setStartDate} /></div>
-          <div><Label>Expected End Date</Label><DatePicker value={expectedEndDate} onChange={setExpectedEndDate} /></div>
+          <div className="col-span-2">
+            <Label>Name *</Label>
+            <Input name="name" defaultValue={editingProject?.name} required placeholder="e.g. MD Analitic v2.0" />
+          </div>
+          <div className="col-span-2">
+            <Label>Description</Label>
+            <Textarea name="description" defaultValue={editingProject?.description} placeholder="Brief description of the project…" />
+          </div>
+          <div className="col-span-2">
+            <Label>Scope of Work</Label>
+            <Textarea name="scopeOfWork" defaultValue={editingProject?.scopeOfWork} placeholder="e.g. Requirement Gathering, Development, Testing, QA/QC" />
+          </div>
+          <div>
+            <Label>Vendor</Label>
+            <RichListBox
+              value={vendorId}
+              onChange={setVendorId}
+              placeholder="Select a vendor"
+              searchPlaceholder="Search vendors…"
+              emptyMessage="No vendors found."
+              items={[
+                { value: NONE, label: 'No vendor selected', icon: Ban },
+                ...vendors.map((v) => ({
+                  value: String(v.id),
+                  label: v.name,
+                  description: v.email || undefined,
+                  icon: Building2,
+                })),
+              ]}
+            />
+          </div>
+          <div>
+            <Label>Parent Project</Label>
+            <RichListBox
+              value={projectId}
+              onChange={setProjectId}
+              placeholder="Link to a parent project (optional)"
+              searchPlaceholder="Search projects…"
+              emptyMessage="No projects found."
+              items={[
+                { value: NONE, label: 'No parent project', icon: Ban },
+                ...projects.map((p) => ({
+                  value: String(p.id),
+                  label: p.name,
+                  description: p.status,
+                  icon: FolderKanban,
+                })),
+              ]}
+            />
+          </div>
+          <div>
+            <Label>Total Value (MYR)</Label>
+            <Input name="totalValue" type="number" step="0.01" min="0" defaultValue={editingProject?.totalValue} placeholder="0.00" />
+          </div>
+          <div>
+            <Label>Start Date</Label>
+            <DatePicker value={startDate} onChange={setStartDate} placeholder="Select start date" />
+          </div>
+          <div>
+            <Label>Expected End Date</Label>
+            <DatePicker value={expectedEndDate} onChange={setExpectedEndDate} placeholder="Select end date" />
+          </div>
         </div>
       </FormDialog>
 
       <DataTable
         columns={columns}
-        data={projects}
+        data={rows}
         loading={isLoading}
+        onRowClick={(p) => navigate(`/projects/${p.project?.publicId ?? p.id}`)}
         search={{ value: search, onChange: setSearch, placeholder: 'Search internal projects...' }}
         filters={
           <Select value={statusFilter} onValueChange={setStatusFilter}>

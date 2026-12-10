@@ -1,5 +1,6 @@
 import { Router, Response, NextFunction } from "express";
 import { z } from "zod";
+import slugify from "slugify";
 import { authenticate } from "../middleware/auth.js";
 import { requirePermission } from "../middleware/rbac.js";
 import { validate } from "../middleware/validate.js";
@@ -25,7 +26,10 @@ const createInternalProjectSchema = z.object({
   actualEndDate: z.string().optional().nullable(),
 });
 
-const updateInternalProjectSchema = createInternalProjectSchema.partial();
+const updateInternalProjectSchema = createInternalProjectSchema.partial().extend({
+  status: z.string().optional(),
+  progress: z.number().int().min(0).max(100).optional(),
+});
 
 // GET /api/internal-projects - List internal projects
 router.get(
@@ -52,7 +56,7 @@ router.get(
           where,
           include: {
             vendor: { select: { id: true, name: true } },
-            project: { select: { id: true, name: true } },
+            project: { select: { id: true, name: true, publicId: true, isInternal: true } },
             assignedTo: { select: { id: true, name: true } },
           },
           orderBy: { createdAt: "desc" },
@@ -108,36 +112,64 @@ router.post(
   validate(createInternalProjectSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const project = await prisma.internalProject.create({
-        data: {
-          requisitionId: req.body.requisitionId || null,
-          purchaseOrderId: req.body.purchaseOrderId || null,
-          vendorId: req.body.vendorId || null,
-          projectId: req.body.projectId || null,
-          name: req.body.name,
-          description: req.body.description || null,
-          scopeOfWork: req.body.scopeOfWork || null,
-          totalValue: req.body.totalValue || 0,
-          currency: req.body.currency || "MYR",
-          startDate: req.body.startDate ? new Date(req.body.startDate) : null,
-          expectedEndDate: req.body.expectedEndDate ? new Date(req.body.expectedEndDate) : null,
-        },
-        include: {
-          vendor: { select: { id: true, name: true } },
-          project: { select: { id: true, name: true } },
-        },
+      // Slug is unique — append a short suffix if the base is taken.
+      let slug = slugify(req.body.name, { lower: true, strict: true }) || "project";
+      const clash = await prisma.internalProject.findFirst({
+        where: { slug },
+        select: { id: true },
+      });
+      if (clash) slug = `${slug}-${Date.now().toString(36)}`;
+
+      // A linked regular Project carries the tab data (tasks, team, scope,
+      // costing, etc.). Created in the same transaction so the two never drift.
+      const result = await prisma.$transaction(async (tx) => {
+        const linked = await tx.project.create({
+          data: {
+            name: req.body.name,
+            slug: `${slug}-internal`,
+            description: req.body.description || req.body.scopeOfWork || null,
+            status: "active",
+            isInternal: true,
+            startDate: req.body.startDate ? new Date(req.body.startDate) : null,
+            expectedEndDate: req.body.expectedEndDate ? new Date(req.body.expectedEndDate) : null,
+            ownerId: req.user!.id,
+          },
+          select: { id: true },
+        });
+
+        const internal = await tx.internalProject.create({
+          data: {
+            slug,
+            requisitionId: req.body.requisitionId || null,
+            purchaseOrderId: req.body.purchaseOrderId || null,
+            vendorId: req.body.vendorId || null,
+            projectId: linked.id,
+            name: req.body.name,
+            description: req.body.description || null,
+            scopeOfWork: req.body.scopeOfWork || null,
+            totalValue: req.body.totalValue || 0,
+            currency: req.body.currency || "MYR",
+            startDate: req.body.startDate ? new Date(req.body.startDate) : null,
+            expectedEndDate: req.body.expectedEndDate ? new Date(req.body.expectedEndDate) : null,
+          },
+          include: {
+            vendor: { select: { id: true, name: true } },
+            project: { select: { id: true, name: true, publicId: true, isInternal: true } },
+          },
+        });
+        return internal;
       });
 
       await logActivity({
-        description: `Internal project "${project.name}" created`,
+        description: `Internal project "${result.name}" created`,
         subjectType: "App\\Models\\InternalProject",
-        subjectId: project.id,
+        subjectId: result.id,
         event: "created",
         causerId: req.user!.id,
-        properties: { attributes: project },
+        properties: { attributes: result },
       });
 
-      res.status(201).json({ success: true, data: project, message: "Internal project created" });
+      res.status(201).json({ success: true, data: result, message: "Internal project created" });
     } catch (error) {
       next(error);
     }

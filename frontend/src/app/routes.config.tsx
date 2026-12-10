@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { Navigate } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
@@ -68,7 +69,6 @@ import { AssetListPage } from '@/features/procurement/AssetListPage';
 import { PaymentListPage } from '@/features/procurement/PaymentListPage';
 import { RfqListPage } from '@/features/procurement/RfqListPage';
 import { RfqDetailPage } from '@/features/procurement/RfqDetailPage';
-import { InternalProjectListPage } from '@/features/procurement/InternalProjectListPage';
 import { UsersPage } from '@/features/hr/UsersPage';
 import { UserDetailPage } from '@/features/hr/UserDetailPage';
 import { OrgChartPage } from '@/features/hr/OrgChartPage';
@@ -282,14 +282,13 @@ export const APP_ROUTES: AppRoute[] = [
     element: <ProjectDetailPage />,
     meta: { title: 'Project', permission: 'project.record.view' },
   },
+  // Internal projects are no longer a separate destination: they are Project
+  // rows tagged `isInternal`, listed on /projects with a type filter. The old
+  // path stays as a redirect so bookmarks and notifications still land.
   {
     path: 'internal-projects',
-    element: <InternalProjectListPage />,
-    meta: {
-      title: 'Internal Projects',
-      permission: 'project.record.view',
-      nav: { group: 'projects', label: 'Internal Projects', icon: FolderKanban },
-    },
+    element: <Navigate to="/projects?type=internal" replace />,
+    meta: { title: 'Internal Projects', permission: 'project.record.view' },
   },
 
   // ── DevOps Operations — one group, nine destinations ────────────────────

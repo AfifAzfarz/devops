@@ -17,7 +17,7 @@ import toast from '@/lib/toast';
 
 interface Deployment {
   id: number;
-  projectId: number;
+  projectId: number | string;
   name: string;
   version: string;
   status: string;
@@ -31,7 +31,7 @@ interface Deployment {
 interface DeploymentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  projectId: number;
+  projectId: number | string;
   environments?: { id: number; name: string }[];
   deployment?: Deployment | null;
   onSuccess?: () => void;

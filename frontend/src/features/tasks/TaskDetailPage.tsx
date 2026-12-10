@@ -679,7 +679,7 @@ export function TaskDetailPage() {
           <span className="flex flex-wrap items-center gap-2">
             {project && (
               <Link
-                to={`/projects/${project.id}`}
+                to={`/projects/${(project as any).publicId ?? project.id}`}
                 className="flex items-center gap-1 text-sm text-primary hover:underline"
               >
                 <FolderKanban className="h-3.5 w-3.5" />

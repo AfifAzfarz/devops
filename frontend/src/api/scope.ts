@@ -75,42 +75,42 @@ export interface ScopeBaseline {
 }
 
 export const scopeApi = {
-  list: async (projectId: number): Promise<ApiResponse<ScopeItem[]>> => {
+  list: async (projectId: number | string): Promise<ApiResponse<ScopeItem[]>> => {
     const response = await apiClient.get<ApiResponse<ScopeItem[]>>(`/projects/${projectId}/scope`);
     return response.data;
   },
 
-  listBaselines: async (projectId: number): Promise<ApiResponse<ScopeBaseline[]>> => {
+  listBaselines: async (projectId: number | string): Promise<ApiResponse<ScopeBaseline[]>> => {
     const response = await apiClient.get<ApiResponse<ScopeBaseline[]>>(`/projects/${projectId}/scope/baselines`);
     return response.data;
   },
 
-  getBaseline: async (projectId: number, baselineId: number): Promise<ApiResponse<ScopeBaseline>> => {
+  getBaseline: async (projectId: number | string, baselineId: number): Promise<ApiResponse<ScopeBaseline>> => {
     const response = await apiClient.get<ApiResponse<ScopeBaseline>>(`/projects/${projectId}/scope/baselines/${baselineId}`);
     return response.data;
   },
 
-  createBaseline: async (projectId: number, data: { name: string; reason?: string | null }): Promise<ApiResponse<ScopeBaseline>> => {
+  createBaseline: async (projectId: number | string, data: { name: string; reason?: string | null }): Promise<ApiResponse<ScopeBaseline>> => {
     const response = await apiClient.post<ApiResponse<ScopeBaseline>>(`/projects/${projectId}/scope/baselines`, data);
     return response.data;
   },
 
-  create: async (projectId: number, data: ScopeItemPayload & { afterSiblingId?: number | null }): Promise<ApiResponse<ScopeItem>> => {
+  create: async (projectId: number | string, data: ScopeItemPayload & { afterSiblingId?: number | null }): Promise<ApiResponse<ScopeItem>> => {
     const response = await apiClient.post<ApiResponse<ScopeItem>>(`/projects/${projectId}/scope`, data);
     return response.data;
   },
 
-  update: async (projectId: number, itemId: number, data: ScopeItemPayload): Promise<ApiResponse<ScopeItem>> => {
+  update: async (projectId: number | string, itemId: number, data: ScopeItemPayload): Promise<ApiResponse<ScopeItem>> => {
     const response = await apiClient.put<ApiResponse<ScopeItem>>(`/projects/${projectId}/scope/${itemId}`, data);
     return response.data;
   },
 
-  remove: async (projectId: number, itemId: number): Promise<ApiResponse<unknown>> => {
+  remove: async (projectId: number | string, itemId: number): Promise<ApiResponse<unknown>> => {
     const response = await apiClient.delete<ApiResponse<unknown>>(`/projects/${projectId}/scope/${itemId}`);
     return response.data;
   },
 
-  reorder: async (projectId: number, moves: { id: number; parentId: number | null; sortOrder: number }[]): Promise<ApiResponse<unknown>> => {
+  reorder: async (projectId: number | string, moves: { id: number; parentId: number | null; sortOrder: number }[]): Promise<ApiResponse<unknown>> => {
     const response = await apiClient.put<ApiResponse<unknown>>(`/projects/${projectId}/scope/reorder`, { moves });
     return response.data;
   },

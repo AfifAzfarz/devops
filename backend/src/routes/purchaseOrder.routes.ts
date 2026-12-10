@@ -222,7 +222,6 @@ router.post(
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
       const { items, ...data } = req.body;
-      const poNumber = await generateReferenceNumber(data.type === "lo" ? "lo" : "po");
 
       // Sourcing: the RF must exist and be approvable into procurement. Project
       // and budget inherit from the RF unless the body overrides them.
@@ -282,10 +281,28 @@ router.post(
 
       const totals = recomputeTotals(items, data.taxAmount);
 
-      const po = await prisma.$transaction(async (tx) => {
-        const created = await tx.purchaseOrder.create({
-          data: {
-            poNumber,
+      // Number generation and creation race when two requests land together:
+      // each could read the same counter value. Retry a fresh number on a
+      // po_number collision (bounded, so a real duplicate never loops forever).
+      let po: Awaited<ReturnType<typeof createPo>> | undefined;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const number = await generateReferenceNumber(data.type === "lo" ? "lo" : "po");
+        try {
+          po = await createPo(number);
+          break;
+        } catch (err: any) {
+          if (err?.code !== "P2002" || !String(err?.meta?.target ?? "").includes("po_number") || attempt === 4) {
+            throw err;
+          }
+        }
+      }
+      if (!po) throw new Error("Unable to allocate a unique purchase order number");
+
+      async function createPo(poNumber: string) {
+        return prisma.$transaction(async (tx) => {
+          const created = await tx.purchaseOrder.create({
+            data: {
+              poNumber,
             type: data.type || "po",
             requisitionId: data.requisitionId || null,
             quotationId: data.quotationId || null,
@@ -325,7 +342,8 @@ router.post(
         }
 
         return created;
-      });
+        });
+      }
 
       await logActivity({
         description: `Purchase order ${po.poNumber} created`,

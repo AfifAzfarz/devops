@@ -681,6 +681,8 @@ model ActivityLog {
 
 model Project {
   id               Int     @id @default(autoincrement())
+  /// Stable UUID for detail URLs — the numeric id stays the FK everywhere.
+  publicId         String?  @unique @default(uuid()) @map("public_id")
   name             String
   slug             String  @unique
   description      String? @db.Text
@@ -691,7 +693,12 @@ model Project {
   documentationUrl String? @map("documentation_url")
 
   // New Fields
+  /// Executing vendor for an internal project; null for external ones.
+  vendorId        Int?      @map("vendor_id")
+  /// Free-text scope carried over from the internal project record.
+  scopeOfWork     String?   @map("scope_of_work") @db.Text
   projectTypeId   Int?      @map("project_type_id")
+  logoUrl         String?   @map("logo_url")
   startDate       DateTime? @map("start_date")
   expectedEndDate DateTime? @map("expected_end_date")
   actualEndDate   DateTime? @map("actual_end_date")
@@ -709,6 +716,9 @@ model Project {
   isActive  Boolean   @default(true) @map("is_active")
   /// Allows any employee to join the project team without HR/PMO action.
   allowSelfEnroll Boolean @default(false) @map("allow_self_enroll")
+  /// True when this row backs an internal (vendor-executed) project. The
+  /// card shows a corner ribbon; everything else is identical to external.
+  isInternal  Boolean   @default(false) @map("is_internal")
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
@@ -742,6 +752,7 @@ model Project {
   directPurchases       DirectPurchase[]
   assets                Asset[]
   internalProjects      InternalProject[]
+  vendor                Vendor?                @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   teams                 Team[]
   // Scope of work & costing sheet
   scopeItems            ScopeItem[]
@@ -2250,6 +2261,7 @@ model Vendor {
   directPurchases DirectPurchase[]
   goodsReceipts   GoodsReceipt[]
   Payment         Payment[]
+  projects        Project[]
   InternalProject InternalProject[]
   requisitions    RequisitionForm[]
   rfqInvitations  RfqInvitation[]

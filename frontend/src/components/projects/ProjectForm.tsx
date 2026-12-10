@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import toast from '@/lib/toast';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -12,6 +14,7 @@ import {
 import { FormDialog } from '@/components/ui/form-dialog';
 import { FormField } from '@/components/ui/form-field';
 import { FormGrid } from '@/components/ui/form-grid';
+import { RichListBox } from '@/components/ui/rich-listbox';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useAuth } from '@/hooks/useAuth';
@@ -54,6 +57,38 @@ export function ProjectForm({ open, onOpenChange, project, onSubmit, onCancel, i
   const [ownerId, setOwnerId] = useState<string>(project?.ownerId?.toString() || user?.id?.toString() || '');
   const [users, setUsers] = useState<UserOption[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
+  // Internal projects are the same record with a tag. They additionally carry
+  // a vendor and a scope of work; everything else is shared.
+  const [isInternal, setIsInternal] = useState(project?.isInternal ?? false);
+  const [vendorId, setVendorId] = useState('');
+  const [scopeOfWork, setScopeOfWork] = useState('');
+  const [vendors, setVendors] = useState<{ id: number; name: string; email?: string | null }[]>([]);
+  const [logoUrl, setLogoUrl] = useState(project?.logoUrl || '');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
+  const uploadLogo = async (file: File) => {
+    setUploadingLogo(true);
+    try {
+      const form = new FormData();
+      form.append('logo', file);
+      const res = await apiClient.post('/upload/project-logo', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setLogoUrl(res.data.data.url);
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'Failed to upload logo');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isInternal || vendors.length > 0) return;
+    apiClient
+      .get('/vendors', { params: { limit: 500 } })
+      .then((res) => setVendors(res.data.data ?? []))
+      .catch(() => undefined);
+  }, [isInternal, vendors.length]);
 
   // Commercial block: without-tax + tax, with the total derived (read-only).
   const [valueWithoutTax, setValueWithoutTax] = useState(
@@ -132,8 +167,16 @@ export function ProjectForm({ open, onOpenChange, project, onSubmit, onCancel, i
       description: description.trim() || null,
       status: status as any,
       priority: priority as any,
+      isInternal,
+      ...(isInternal
+        ? {
+            vendorId: vendorId ? Number(vendorId) : null,
+            scopeOfWork: scopeOfWork.trim() || null,
+          }
+        : {}),
       repositoryUrl: repositoryUrl.trim() || null,
       documentationUrl: documentationUrl.trim() || null,
+      logoUrl: logoUrl || null,
       ownerId: ownerId ? parseInt(ownerId, 10) : undefined,
       valueWithoutTax: valueWithoutTax === '' ? null : valueWithoutTaxNum,
       taxAmount: taxAmount === '' ? null : taxNum,
@@ -169,6 +212,38 @@ export function ProjectForm({ open, onOpenChange, project, onSubmit, onCancel, i
         />
       </FormField>
 
+      <FormField label="Project Logo">
+        <div className="flex items-center gap-3 rounded-md border dark:border-gray-600 border-dashed p-3">
+          {logoUrl ? (
+            <img src={logoUrl} alt="Project logo preview" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+          ) : (
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">
+              None
+            </div>
+          )}
+          <div className="min-w-0 flex-1 space-y-1">
+            <Input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void uploadLogo(file);
+              }}
+              className="h-9 text-xs text-white file:bg-muted file:text-muted-foreground file:rounded file:px-2 file:py-1 file:text-xs hover:file:bg-muted/80"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              PNG, JPG, WebP or SVG · max 2MB. Shown as a soft overlapping image on the project card.
+            </p>
+          </div>
+          {uploadingLogo && <span className="text-xs text-muted-foreground">Uploading…</span>}
+          {logoUrl && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => setLogoUrl('')}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </FormField>
+
       <FormField label="Description" htmlFor="description">
         <Textarea
           id="description"
@@ -180,6 +255,16 @@ export function ProjectForm({ open, onOpenChange, project, onSubmit, onCancel, i
       </FormField>
 
       <FormGrid>
+        <FormField label="Project type">
+          <Select value={isInternal ? 'internal' : 'external'} onValueChange={(v) => setIsInternal(v === 'internal')}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="external">External</SelectItem>
+              <SelectItem value="internal">Internal</SelectItem>
+            </SelectContent>
+          </Select>
+        </FormField>
+
         <FormField label="Status">
           <Select value={status} onValueChange={(v) => setStatus(v as any)}>
             <SelectTrigger>
@@ -206,6 +291,33 @@ export function ProjectForm({ open, onOpenChange, project, onSubmit, onCancel, i
           </Select>
         </FormField>
       </FormGrid>
+
+      {isInternal && (
+        <>
+          <FormField label="Vendor">
+            <RichListBox
+              value={vendorId}
+              onChange={setVendorId}
+              placeholder="Select the executing vendor"
+              searchPlaceholder="Search vendors…"
+              emptyMessage="No vendors found."
+              items={vendors.map((vendor) => ({
+                value: String(vendor.id),
+                label: vendor.name,
+                description: vendor.email || undefined,
+              }))}
+            />
+          </FormField>
+          <FormField label="Scope of Work">
+            <Textarea
+              value={scopeOfWork}
+              onChange={(e) => setScopeOfWork(e.target.value)}
+              placeholder="e.g. Requirement Gathering, Development, Testing, QA/QC"
+              rows={2}
+            />
+          </FormField>
+        </>
+      )}
 
       <FormGrid columns={3}>
         <FormField label="Start Date">

@@ -216,10 +216,10 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
   return (
     <div className="h-full">
       {/* ── Board header ─────────────────────────────────────────────────── */}
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold">Project Board</h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-0.5 text-sm text-muted-foreground">
             {summary.total} task{summary.total === 1 ? '' : 's'} across {summary.columnCount} board{summary.columnCount === 1 ? '' : 's'}
           </p>
         </div>
@@ -238,18 +238,18 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
       </div>
 
       {/* ── Glance strip ─────────────────────────────────────────────────── */}
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <BoardStat label="Tasks" value={summary.total} icon={<Layers className="h-3.5 w-3.5" />} />
-        <BoardStat label="Open subtasks" value={summary.openSubtasks} icon={<CheckSquare className="h-3.5 w-3.5" />} />
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <BoardStat label="Tasks" value={summary.total} icon={<Layers className="h-4 w-4" />} />
+        <BoardStat label="Open subtasks" value={summary.openSubtasks} icon={<CheckSquare className="h-4 w-4" />} />
         <BoardStat
           label="Hours logged"
           value={summary.hours % 1 === 0 ? summary.hours : summary.hours.toFixed(2)}
-          icon={<Clock className="h-3.5 w-3.5" />}
+          icon={<Clock className="h-4 w-4" />}
         />
         <BoardStat
           label="Overdue"
           value={summary.overdue}
-          icon={<Calendar className="h-3.5 w-3.5" />}
+          icon={<Calendar className="h-4 w-4" />}
           tone={summary.overdue > 0 ? 'text-destructive' : undefined}
         />
       </div>
@@ -272,7 +272,7 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
         </div>
       ) : (
         <DragDropContext onDragEnd={onDragEnd}>
-          <div className="flex items-stretch gap-4 overflow-x-auto pb-4">
+          <div className="flex items-stretch gap-5 overflow-x-auto pb-4">
             {columns.map((col: any, colIndex: number) => {
               const colTasks = tasks
                 .filter((t: any) => t.columnId === col.id)
@@ -281,14 +281,14 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
               return (
                 <div
                   key={col.id}
-                  className="flex max-h-[calc(100vh-19rem)] min-w-[300px] w-[300px] flex-col rounded-xl border border-border/40 bg-muted/40"
+                  className="flex max-h-[calc(100vh-20rem)] min-w-[330px] w-[330px] flex-col rounded-xl border border-border/40 bg-muted/30"
                 >
-                  <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
-                    <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                  <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-4">
+                    <h3 className="flex min-w-0 items-center gap-2.5 text-sm font-semibold">
                       {/* Column accent — a stable hue per position, not a status */}
                       <span
                         className={cn(
-                          'h-3.5 w-1 shrink-0 rounded-full',
+                          'h-4 w-1 shrink-0 rounded-full',
                           COLUMN_ACCENTS[colIndex % COLUMN_ACCENTS.length]
                         )}
                         aria-hidden
@@ -300,7 +300,7 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-6 w-6 shrink-0"
+                        className="h-7 w-7 shrink-0"
                         onClick={() => openAddTask(col.id)}
                         title={`Add a task to ${col.name}`}
                       >
@@ -315,7 +315,7 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
                         {...provided.droppableProps}
                         ref={provided.innerRef}
                         className={cn(
-                          'flex-1 space-y-2.5 overflow-y-auto px-2.5 pb-2.5 min-h-[120px] thin-scrollbar rounded-b-xl transition-colors',
+                          'flex-1 space-y-3 overflow-y-auto px-3 pb-3 min-h-[120px] thin-scrollbar rounded-b-xl transition-colors',
                           snapshot.isDraggingOver && 'bg-primary/5 ring-2 ring-inset ring-primary/30'
                         )}
                       >
@@ -361,9 +361,9 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
                                     )}
                                     onClick={(e) => openTaskDetail(task.id, e)}
                                   >
-                                    <CardContent className="p-3">
-                                      <div className="mb-1.5 flex items-start justify-between gap-2">
-                                        <h4 className="line-clamp-2 text-sm font-medium leading-snug">
+                                    <CardContent className="space-y-3 p-4">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <h4 className="line-clamp-2 text-sm font-semibold leading-snug">
                                           {task.title}
                                         </h4>
                                         <div className="flex shrink-0 items-center gap-0.5">
@@ -386,7 +386,7 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
                                       </div>
 
                                       {task.scopeItem && (
-                                        <p className="mb-1.5 flex items-center gap-1 text-[10px] text-muted-foreground">
+                                        <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
                                           <Link2 className="h-3 w-3 shrink-0" />
                                           <span className="font-mono">{task.scopeItem.wbsNumber}</span>
                                           <span className="truncate">· {task.scopeItem.title}</span>
@@ -394,11 +394,11 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
                                       )}
 
                                       {task.description && (
-                                        <p className="mb-2 line-clamp-2 text-xs text-muted-foreground">{task.description}</p>
+                                        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{task.description}</p>
                                       )}
 
                                       {/* Assignee avatar stack */}
-                                      <div className="mb-2.5 flex items-center">
+                                      <div className="flex items-center">
                                         {assignees.length > 0 ? (
                                           <div className="flex items-center -space-x-1.5">
                                             {assignees.slice(0, 3).map((id: number) => (
@@ -416,19 +416,20 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
                                             )}
                                           </div>
                                         ) : (
-                                          <span className="rounded bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground/60">
+                                          <span className="rounded bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground/60">
                                             Unassigned
                                           </span>
                                         )}
                                       </div>
 
-                                      <div className="flex items-center justify-between gap-2">
+                                      {/* Meta footer — priority on the left, details on the right */}
+                                      <div className="flex items-center justify-between gap-2 border-t border-border/40 pt-2.5">
                                         <StatusBadge domain="helpdeskPriority" value={task.priority} />
 
-                                        <div className="flex items-center gap-2.5 text-[11px] text-muted-foreground">
+                                        <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
                                           {subtasks.length > 0 && (
-                                            <span className="flex items-center gap-1" title={`${done} of ${subtasks.length} subtasks done`}>
-                                              <Progress value={pct} className="h-1 w-8" />
+                                            <span className="flex items-center gap-1.5" title={`${done} of ${subtasks.length} subtasks done`}>
+                                              <Progress value={pct} className="h-1 w-10" />
                                               {done}/{subtasks.length}
                                             </span>
                                           )}
@@ -465,7 +466,7 @@ export function KanbanTab({ project, refetch }: { project: any, refetch: () => v
                     <button
                       type="button"
                       onClick={() => openAddTask(col.id)}
-                      className="flex items-center gap-1.5 rounded-b-xl border-t border-border/40 px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                      className="flex items-center gap-1.5 rounded-b-xl border-t border-border/40 px-4 py-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
                     >
                       <Plus className="h-3 w-3" /> Add task
                     </button>
@@ -593,11 +594,13 @@ function BoardStat({
   tone?: string;
 }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-muted/30 px-3 py-2">
-      <span className="text-muted-foreground">{icon}</span>
+    <div className="flex items-center gap-3 rounded-xl border border-border/50 bg-muted/30 px-4 py-3">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-background/60 text-muted-foreground">
+        {icon}
+      </span>
       <div className="min-w-0">
-        <p className={cn('text-base font-bold leading-tight tabular-nums', tone)}>{value}</p>
-        <p className="truncate text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={cn('text-lg font-bold leading-tight tabular-nums', tone)}>{value}</p>
+        <p className="truncate text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
       </div>
     </div>
   );

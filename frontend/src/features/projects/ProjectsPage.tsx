@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Search,
   Plus,
@@ -65,6 +65,8 @@ function ProjectCardSkeleton() {
 export function ProjectsPage() {
   const queryClient = useQueryClient();
   const { can } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const typeParam = searchParams.get('type');
   // Filters read the same master lists the project form writes against.
   const { data: statusData } = useReferenceData('status_project');
   const projectStatuses = toSelectOptions(statusData);
@@ -74,9 +76,27 @@ export function ProjectsPage() {
     search: '',
     status: undefined,
     priority: undefined,
+    isInternal: typeParam === 'internal' ? true : typeParam === 'external' ? false : undefined,
   });
   const [searchInput, setSearchInput] = useState('');
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+
+  // Keep the type filter and the URL in step so bookmarks and the retired
+  // /internal-projects redirect land on the same view.
+  useEffect(() => {
+    const wanted = typeParam === 'internal' ? true : typeParam === 'external' ? false : undefined;
+    setFilters((current) =>
+      current.isInternal === wanted ? current : { ...current, isInternal: wanted }
+    );
+  }, [typeParam]);
+
+  const changeType = (value: boolean | undefined) => {
+    setFilters((current) => ({ ...current, isInternal: value }));
+    const params = new URLSearchParams(searchParams);
+    if (value === undefined) params.delete('type');
+    else params.set('type', value ? 'internal' : 'external');
+    setSearchParams(params, { replace: true });
+  };
 
   const { data: projects, isLoading, error } = useQuery({
     queryKey: ['projects', filters],
@@ -95,17 +115,19 @@ export function ProjectsPage() {
     },
   });
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearch = (e: FormEvent) => {
     e.preventDefault();
     setFilters({ ...filters, search: searchInput });
   };
 
   const clearFilters = () => {
-    setFilters({ search: '', status: undefined, priority: undefined, mine: false });
+    setFilters({ search: '', status: undefined, priority: undefined, mine: false, isInternal: undefined });
     setSearchInput('');
+    changeType(undefined);
   };
 
-  const hasActiveFilters = filters.search || filters.status || filters.priority || filters.mine;
+  const hasActiveFilters =
+    filters.search || filters.status || filters.priority || filters.mine || filters.isInternal !== undefined;
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -143,6 +165,29 @@ export function ProjectsPage() {
         </form>
 
         <div className="flex gap-2">
+          {/* One list, two kinds. The tag on each card is the only difference. */}
+          <Select
+            value={
+              filters.isInternal === undefined
+                ? 'all'
+                : filters.isInternal
+                  ? 'internal'
+                  : 'external'
+            }
+            onValueChange={(value) =>
+              changeType(value === 'all' ? undefined : value === 'internal')
+            }
+          >
+            <SelectTrigger className="w-[140px]" title="Filter by project type">
+              <SelectValue placeholder="All types" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All types</SelectItem>
+              <SelectItem value="external">External</SelectItem>
+              <SelectItem value="internal">Internal</SelectItem>
+            </SelectContent>
+          </Select>
+
           <Button
             variant={filters.mine ? 'default' : 'outline'}
             size="sm"
@@ -234,23 +279,57 @@ export function ProjectsPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {projects?.data?.map((project) => (
-            <Link key={project.id} to={`/projects/${project.id}`}>
-              <Card className="h-full transition-shadow hover:shadow-md cursor-pointer">
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="space-y-1 flex-1 min-w-0">
-                      <CardTitle className="text-lg truncate">
+            <Link key={project.id} to={`/projects/${project.publicId ?? project.id}`}>
+              <Card
+                className={cn(
+                  'group relative h-full min-h-[190px] overflow-hidden transition-all duration-500 ease-out hover:-translate-y-1 hover:shadow-xl cursor-pointer',
+                  project.logoUrl ? 'border-white/10 bg-card/60 backdrop-blur-sm' : ''
+                )}
+              >
+                {/* Full-height logo on the right; the gradient fades it into the card
+                    so the glass content on the left stays legible. */}
+                {project.logoUrl && (
+                  <>
+                    <img
+                      src={project.logoUrl}
+                      alt=""
+                      className="pointer-events-none absolute inset-y-0 right-0 h-full w-[68%] object-cover object-right opacity-75 transition-all duration-700 ease-out group-hover:scale-105 group-hover:opacity-95 select-none"
+                      aria-hidden
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card via-card/85 via-40% to-transparent" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-card/50 via-transparent to-card/20" />
+                  </>
+                )}
+
+                {project.isInternal && (
+                  <span className="absolute -right-9 top-4 z-20 rotate-45 bg-amber-500 px-9 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
+                    Internal
+                  </span>
+                )}
+
+                {/* Glass panel carries every label on the left half. */}
+                {/* The affordance sits at the card's true top-right edge, over
+                    the logo, so it reads as "open this whole card". */}
+                <ArrowUpRight className="pointer-events-none absolute right-3 top-3 z-20 h-4 w-4 text-foreground/70 opacity-0 drop-shadow transition-all duration-500 group-hover:opacity-100" />
+
+                <div
+                  className={cn(
+                    'relative z-10 flex h-full flex-col p-5',
+                    project.logoUrl && 'max-w-[82%] bg-gradient-to-r from-card/95 via-card/70 to-transparent pr-16 transition-all duration-700 ease-out group-hover:from-card/90 group-hover:via-card/55'
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <CardTitle className="text-lg leading-tight drop-shadow-sm">
                         {project.name}
                       </CardTitle>
-                      <p className="text-sm text-muted-foreground truncate">
-                        {truncate(project.description || 'No description', 60)}
+                      <p className="line-clamp-2 text-sm text-muted-foreground">
+                        {truncate(project.description || 'No description', 80)}
                       </p>
                     </div>
-                    <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
+
+                  <div className="mt-auto space-y-3 pt-4">
                     <div className="flex flex-wrap gap-2">
                       <Badge className={cn(getStatusColor(project.status))}>
                         {formatStatus(project.status)}
@@ -259,11 +338,11 @@ export function ProjectsPage() {
                         {formatStatus(project.priority)}
                       </Badge>
                     </div>
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       {project.owner && (
                         <div className="flex items-center gap-1.5">
                           <UserAvatar user={project.owner as any} size="sm" />
-                          <span>{project.owner.name}</span>
+                          <span className="max-w-[120px] truncate">{project.owner.name}</span>
                         </div>
                       )}
                       <div className="flex items-center gap-1">
@@ -276,7 +355,7 @@ export function ProjectsPage() {
                       <span>{project._count?.services ?? project.services?.length ?? 0} services</span>
                     </div>
                   </div>
-                </CardContent>
+                </div>
               </Card>
             </Link>
           ))}

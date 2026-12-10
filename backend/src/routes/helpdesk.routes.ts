@@ -279,6 +279,29 @@ router.get(
         _count: { satisfaction: true },
       });
 
+      // SLA compliance: every closed ticket that carried a resolution deadline,
+      // split into complied vs breached — the same rule the monthly report uses.
+      // AND (not a top-level OR) so ticketScope's own OR clause survives.
+      const closedWithSla = await prisma.helpdeskTicket.findMany({
+        where: {
+          ...baseWhere,
+          AND: [
+            { slaResolutionAt: { not: null } },
+            { OR: [{ resolvedAt: { not: null } }, { closedAt: { not: null } }] },
+          ],
+        },
+        select: { slaResolutionAt: true, resolvedAt: true, closedAt: true },
+      });
+      let slaComplied = 0;
+      let slaBreached = 0;
+      for (const ticket of closedWithSla) {
+        const closedAt = ticket.resolvedAt ?? ticket.closedAt;
+        if (!closedAt) continue;
+        if (closedAt.getTime() > new Date(ticket.slaResolutionAt!).getTime()) slaBreached += 1;
+        else slaComplied += 1;
+      }
+      const slaTotal = slaComplied + slaBreached;
+
       res.json({
         data: {
           total,
@@ -291,6 +314,9 @@ router.get(
           priority: { urgent, high, medium, low },
           avgSatisfaction: satisfactionResult._avg.satisfaction || 0,
           totalRated: satisfactionResult._count.satisfaction || 0,
+          slaComplied,
+          slaBreached,
+          slaComplianceRate: slaTotal > 0 ? Math.round((slaComplied / slaTotal) * 100) : null,
         },
       });
     } catch (error) {

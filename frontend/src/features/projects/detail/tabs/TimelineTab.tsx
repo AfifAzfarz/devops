@@ -21,7 +21,7 @@ import { ScopeGantt } from './timeline/ScopeGantt';
  * When baselines exist, one can be overlaid: ghost bars behind the current
  * bars show slippage and extensions since that revision was frozen.
  */
-export function TimelineTab({ projectId, project }: { projectId: number; project: any }) {
+export function TimelineTab({ projectId, project }: { projectId: number | string; project: any }) {
   const [baselineId, setBaselineId] = useState('');
 
   const scopeItems = (project.scopeItems ?? []) as TimelineScopeItem[];

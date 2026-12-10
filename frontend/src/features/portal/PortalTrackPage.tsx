@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { SlaIndicator } from '@/components/SlaIndicator';
 import { portalApi, getPortalToken, setPortalToken, clearPortalToken, PortalTicketSummary } from '@/api/portalClient';
 
 /**
@@ -240,6 +241,7 @@ function TicketList({ onSignOut }: { onSignOut: () => void }) {
                     {ticket.ticketNumber ?? `HD-${ticket.id}`}
                   </span>
                   <StatusBadge domain="helpdeskStatus" value={ticket.status as never} />
+                  <SlaIndicator ticket={ticket} className="text-xs" />
                 </div>
                 <p className="mt-0.5 truncate font-medium">{ticket.title}</p>
               </div>

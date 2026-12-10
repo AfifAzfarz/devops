@@ -42,6 +42,7 @@ import { DocumentDialog } from '@/components/documents/DocumentDialog';
 import apiClient from '@/api/client';
 import { useReferenceData, toSelectOptions } from '@/hooks/useReferenceData';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/layout/PageHeader';
 import toast from '@/lib/toast';
 
@@ -116,12 +117,13 @@ export function ProjectDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can, user } = useAuth();
-  const projectId = Number(id);
+  // `id` may be a numeric id (legacy) or a publicId uuid — the API resolves both.
+  const projectId = id ?? '';
   // Environment kinds are master data — a "testing" environment is not a code
   // path, it is a row an admin can rename or extend.
   const { data: envTypeData } = useReferenceData('environment_type');
   const environmentTypes = toSelectOptions(envTypeData);
-  const isValidProjectId = Number.isInteger(projectId) && projectId > 0;
+  const isValidProjectId = !!projectId;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab') as TabKey | null;
@@ -447,6 +449,18 @@ export function ProjectDetailPage() {
               </Button>
               <StatusBadge domain="internalProject" value={projectData.status} />
               <StatusBadge domain="helpdeskPriority" value={projectData.priority} />
+              {projectData.isInternal && (
+                <>
+                  <Badge variant="outline" className="border-amber-500 text-amber-600 dark:border-amber-400 dark:text-amber-400">
+                    Internal
+                  </Badge>
+                  {projectData.vendor && (
+                    <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                      Vendor: <span className="font-medium text-foreground">{projectData.vendor.name}</span>
+                    </span>
+                  )}
+                </>
+              )}
               {projectData.repositoryUrl && (
                 <a
                   href={projectData.repositoryUrl}

@@ -12,6 +12,20 @@ import prisma from "../config/database.js";
 
 const router = Router();
 
+/**
+ * Accepts a numeric id (legacy links, pickers) or a `publicId` uuid (detail
+ * URLs) and returns the internal row id, or null when nothing matches.
+ * Mirrors `resolveUserParam` in admin.routes.ts.
+ */
+async function resolveProjectParam(param: string): Promise<number | null> {
+  if (/^\d+$/.test(param)) return parseInt(param, 10);
+  const project = await prisma.project.findUnique({
+    where: { publicId: param },
+    select: { id: true },
+  });
+  return project?.id ?? null;
+}
+
 const createProjectSchema = z.object({
   name: z.string().min(2).max(255),
   description: z.string().optional().nullable(),
@@ -21,6 +35,12 @@ const createProjectSchema = z.object({
   repositoryUrl: z.string().url().optional().nullable(),
   documentationUrl: z.string().url().optional().nullable(),
   projectTypeId: z.number().int().positive().optional().nullable(),
+  logoUrl: z.string().max(500).optional().nullable(),
+  // Internal projects are a tag on the same record, plus an optional vendor
+  // and scope. External projects omit these.
+  isInternal: z.boolean().optional(),
+  vendorId: z.number().int().positive().optional().nullable(),
+  scopeOfWork: z.string().max(20_000).optional().nullable(),
   startDate: z.string().datetime().optional().nullable(),
   expectedEndDate: z.string().datetime().optional().nullable(),
   // Commercial value: valueWithoutTax + taxAmount → valueWithTax (server-derived)
@@ -40,6 +60,10 @@ const updateProjectSchema = z.object({
   documentationUrl: z.string().url().optional().nullable(),
   isActive: z.boolean().optional(),
   projectTypeId: z.number().int().positive().optional().nullable(),
+  logoUrl: z.string().max(500).optional().nullable(),
+  isInternal: z.boolean().optional(),
+  vendorId: z.number().int().positive().optional().nullable(),
+  scopeOfWork: z.string().max(20_000).optional().nullable(),
   startDate: z.string().datetime().optional().nullable(),
   expectedEndDate: z.string().datetime().optional().nullable(),
   actualEndDate: z.string().datetime().optional().nullable(),
@@ -65,7 +89,7 @@ router.get(
       // now the explicit, per-request version of what it was trying to do.
       const isViewer = userRoles.includes("viewer");
 
-      const { search, status, priority, page = "1", limit, per_page, mine } = req.query;
+      const { search, status, priority, page = "1", limit, per_page, mine, isInternal } = req.query;
       const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
       // The client has always sent `per_page` while this handler read `limit`,
       // so page size silently ignored the caller. Accept both.
@@ -123,6 +147,12 @@ router.get(
         where.priority = priority;
       }
 
+      // One list, tagged by kind: the Internal Projects page folded into
+      // Projects. `isInternal=true|false` narrows; omission means both.
+      if (isInternal === "true" || isInternal === "false") {
+        where.isInternal = isInternal === "true";
+      }
+
       const [projects, total] = await Promise.all([
         prisma.project.findMany({
           where,
@@ -130,6 +160,7 @@ router.get(
             owner: {
               select: { id: true, name: true, email: true },
             },
+            vendor: { select: { id: true, name: true } },
             _count: {
               select: {
                 environments: true,
@@ -200,6 +231,12 @@ router.post(
           ownerId: ownerId || req.user!.id,
           repositoryUrl: repositoryUrl || null,
           documentationUrl: documentationUrl || null,
+          logoUrl: req.body.logoUrl || null,
+          // Internal projects are the same record, tagged. Vendor and scope
+          // are optional extras that external projects simply never send.
+          isInternal: req.body.isInternal ?? false,
+          vendorId: req.body.vendorId || null,
+          scopeOfWork: req.body.scopeOfWork || null,
           valueWithoutTax,
           taxAmount,
           valueWithTax,
@@ -242,17 +279,19 @@ router.get(
   requirePermission("project.record.view"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const projectId = await resolveProjectParam(String(req.params.id));
+      if (!projectId) throw new NotFoundError("Project not found");
       const userId = req.user!.id;
       const userRoles = req.user!.roles.map((r) => r.name);
       const isViewer = userRoles.includes("viewer");
 
       const project = await prisma.project.findUnique({
-        where: { id: parseInt(id, 10), deletedAt: null },
+        where: { id: projectId, deletedAt: null },
         include: {
           owner: {
             select: { id: true, name: true, email: true },
           },
+          vendor: { select: { id: true, name: true } },
           projectType: true,
           environments: {
             where: { deletedAt: null },
@@ -438,12 +477,13 @@ router.put(
   validate(updateProjectSchema),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const projectId = await resolveProjectParam(String(req.params.id));
+      if (!projectId) throw new NotFoundError("Project not found");
       const userId = req.user!.id;
       const userRoles = req.user!.roles.map((r) => r.name);
 
       const project = await prisma.project.findUnique({
-        where: { id: parseInt(id, 10), deletedAt: null },
+        where: { id: projectId, deletedAt: null },
       });
 
       if (!project) {
@@ -499,6 +539,10 @@ router.put(
           ...(req.body.ownerId && { ownerId: req.body.ownerId }),
           ...(req.body.repositoryUrl !== undefined && { repositoryUrl: req.body.repositoryUrl }),
           ...(req.body.documentationUrl !== undefined && { documentationUrl: req.body.documentationUrl }),
+          ...(req.body.logoUrl !== undefined && { logoUrl: req.body.logoUrl }),
+          ...(req.body.isInternal !== undefined && { isInternal: req.body.isInternal }),
+          ...(req.body.vendorId !== undefined && { vendorId: req.body.vendorId }),
+          ...(req.body.scopeOfWork !== undefined && { scopeOfWork: req.body.scopeOfWork }),
           ...(req.body.isActive !== undefined && { isActive: req.body.isActive }),
           ...(req.body.valueWithoutTax !== undefined && { valueWithoutTax: req.body.valueWithoutTax }),
           ...(req.body.taxAmount !== undefined && { taxAmount: req.body.taxAmount }),
@@ -542,10 +586,11 @@ router.delete(
   requirePermission("project.record.delete"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const { id } = req.params;
+      const projectId = await resolveProjectParam(String(req.params.id));
+      if (!projectId) throw new NotFoundError("Project not found");
 
       const project = await prisma.project.findUnique({
-        where: { id: parseInt(id, 10), deletedAt: null },
+        where: { id: projectId, deletedAt: null },
       });
 
       if (!project) {
@@ -719,8 +764,8 @@ router.post(
   requirePermission("project.team.enroll.self"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const rawId = req.params.id;
-      const projectId = parseInt(Array.isArray(rawId) ? rawId[0] : rawId, 10);
+      const projectId = await resolveProjectParam(String(req.params.id));
+      if (!projectId) throw new NotFoundError("Project not found");
       const project = await prisma.project.findFirst({
         where: { id: projectId, deletedAt: null },
         select: { id: true, name: true, allowSelfEnroll: true, ownerId: true },
@@ -791,8 +836,8 @@ router.post(
   requirePermission("project.team.manage"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const rawId = req.params.id;
-      const projectId = parseInt(Array.isArray(rawId) ? rawId[0] : rawId, 10);
+      const projectId = await resolveProjectParam(String(req.params.id));
+      if (!projectId) throw new NotFoundError("Project not found");
       // Both ids arrive as numbers from the UI but as strings over JSON in some
       // callers; Number() here keeps a malformed body from becoming NaN.
       const userId = Number(req.body.userId);
@@ -875,9 +920,9 @@ router.delete(
   requirePermission("project.team.manage"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const rawId = req.params.id;
+      const projectId = await resolveProjectParam(String(req.params.id));
+      if (!projectId) throw new NotFoundError("Project not found");
       const rawUserId = req.params.userId;
-      const projectId = parseInt(Array.isArray(rawId) ? rawId[0] : rawId, 10);
       const userId = parseInt(Array.isArray(rawUserId) ? rawUserId[0] : rawUserId, 10);
 
       const assignment = await prisma.teamAssignment.findUnique({
@@ -947,10 +992,8 @@ router.get(
   requirePermission("timesheet.entry.read.team", "timesheet.entry.read.all"),
   async (req: RequestWithUser, res: Response, next: NextFunction) => {
     try {
-      const projectId = parseInt(String(req.params.id), 10);
-      if (!Number.isInteger(projectId) || projectId <= 0) {
-        throw new ValidationError({ id: ["Invalid project id"] });
-      }
+      const projectId = await resolveProjectParam(String(req.params.id));
+      if (!projectId) throw new ValidationError({ id: ["Invalid project id"] });
 
       const project = await prisma.project.findFirst({
         where: { id: projectId, deletedAt: null },

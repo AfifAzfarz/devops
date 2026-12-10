@@ -54,6 +54,9 @@ export interface PortalTicketSummary {
   title: string;
   status: string;
   priority: string;
+  /** Deadlines promised when the ticket was raised — used by the SLA badge. */
+  slaResponseAt?: string | null;
+  slaResolutionAt?: string | null;
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;

@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { dashboardApi } from '@/api/dashboard';
 import { useAuth } from '@/hooks/useAuth';
@@ -12,16 +14,22 @@ import { OrgSection } from './sections/OrgSection';
 import { AttentionSection } from './sections/AttentionSection';
 
 /**
- * Home dashboard, composed by capability.
+ * Home dashboard, composed by capability and split into two tabs.
  *
- * The page has no role-name branching at all: the API evaluates the caller's
- * effective permissions and returns a `visible` map plus only the blocks they
- * may see. Every user gets the personal tier; leading a team adds the team
- * tier; being an approver adds the queue; `dashboard.view.org` adds the
- * organisation tier. Tiers stack, so a manager who also approves sees both.
+ * Tab 1 — Personal (always the default): the viewer's own hours, tasks and
+ * tickets, plus the approval queue when something is waiting, plus the
+ * cross-block attention list.
+ *
+ * Tab 2 — Department: the team-lead and organisation tiers, shown only when
+ * the API unlocked at least one of them. A plain contributor never sees the
+ * tab at all — there is no empty shell to close.
+ *
+ * No role-name branching anywhere: the API returns a `visible` map and the UI
+ * draws whatever it unlocks.
  */
 export function DashboardPage() {
   const { user } = useAuth();
+  const [tab, setTab] = useState('personal');
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['dashboard-overview'],
     queryFn: () => dashboardApi.getOverview(),
@@ -46,17 +54,22 @@ export function DashboardPage() {
     );
   }
 
-  const tiers = describeTiers(overview);
+  const hasDepartmentTab = Boolean(
+    overview && (overview.visible.team || (overview.visible.org && overview.org))
+  );
+  const departmentTabLabel = overview?.team?.scopeLabel ?? 'Organisation';
 
   return (
-    <div className="space-y-8 animate-fade-in">
+    <div className="space-y-6 animate-fade-in">
       <PageHeader
         size="sm"
         title={greeting(user?.name)}
         description={
-          tiers.length > 0
-            ? `Showing ${tiers.join(' · ').toLowerCase()}`
-            : 'Your summary for today'
+          overview
+            ? hasDepartmentTab
+              ? `Your work, and ${departmentTabLabel.toLowerCase()}`
+              : 'Your summary for today'
+            : 'Loading your dashboard…'
         }
       >
         <Button
@@ -72,50 +85,53 @@ export function DashboardPage() {
 
       {isLoading || !overview ? (
         <DashboardSkeleton />
-      ) : (
-        <>
-          {overview.visible.personal && <PersonalSection personal={overview.personal} />}
+      ) : hasDepartmentTab ? (
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            <TabsTrigger value="personal">Personal</TabsTrigger>
+            <TabsTrigger value="department">{departmentTabLabel}</TabsTrigger>
+          </TabsList>
 
-          {/* An empty approval queue is not a section — it is the absence of one.
-              The attention list below already says "all clear" when it applies. */}
+          <TabsContent value="personal" className="mt-6 space-y-8">
+            <PersonalSection personal={overview.personal} />
+            {overview.approvals && overview.approvals.pending > 0 && (
+              <ApprovalsSection approvals={overview.approvals} />
+            )}
+            <AttentionSection items={overview.attention} />
+          </TabsContent>
+
+          <TabsContent value="department" className="mt-6 space-y-8">
+            {overview.visible.team && overview.team && <TeamSection team={overview.team} />}
+            {overview.org && <OrgSection org={overview.org} />}
+            {!overview.visible.team && !overview.org && (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                No department data available for your access level.
+              </p>
+            )}
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <div className="space-y-8">
+          <PersonalSection personal={overview.personal} />
           {overview.approvals && overview.approvals.pending > 0 && (
             <ApprovalsSection approvals={overview.approvals} />
           )}
-
-          {overview.visible.team && overview.team && <TeamSection team={overview.team} />}
-
-          {overview.org && <OrgSection org={overview.org} />}
-
           <AttentionSection items={overview.attention} />
+        </div>
+      )}
 
-          <p className="text-[11px] text-muted-foreground">
-            Figures as of{' '}
-            {new Date(overview.generatedAt).toLocaleTimeString(undefined, {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-            . Sections you cannot see are hidden because your access does not include them.
-          </p>
-        </>
+      {overview && (
+        <p className="text-[11px] text-muted-foreground">
+          Figures as of{' '}
+          {new Date(overview.generatedAt).toLocaleTimeString(undefined, {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+          . Sections you cannot see are hidden because your access does not include them.
+        </p>
       )}
     </div>
   );
-}
-
-/** Human names for the tiers the API unlocked — used only in the subtitle. */
-function describeTiers(overview?: {
-  visible: { personal: boolean; approvals: boolean; team: boolean; org: boolean };
-  approvals: { pending: number } | null;
-  org: unknown;
-}): string[] {
-  if (!overview) return [];
-  const { visible } = overview;
-  const tiers: string[] = [];
-  if (visible.personal) tiers.push('Your work');
-  if (visible.approvals && (overview.approvals?.pending ?? 0) > 0) tiers.push('Approvals');
-  if (visible.team) tiers.push('Team');
-  if (visible.org && overview.org) tiers.push('Organisation');
-  return tiers;
 }
 
 function greeting(name?: string | null): string {

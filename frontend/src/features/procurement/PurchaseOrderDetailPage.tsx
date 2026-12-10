@@ -14,6 +14,7 @@ import { GoodsReceiptDialog } from '@/features/procurement/GoodsReceiptDialog';
 import { finishPrint, loadCompanyIdentity, openPrintWindow } from '@/lib/printDocument';
 import { buildPurchaseOrderHtml } from '@/features/procurement/printTemplates';
 import { useAuth } from '@/hooks/useAuth';
+import { approvalsApi } from '@/api/approvals';
 import { useReferenceData, toSelectOptions } from '@/hooks/useReferenceData';
 import toast from '@/lib/toast';
 
@@ -61,7 +62,7 @@ export function PurchaseOrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [receiveOpen, setReceiveOpen] = useState(false);
 
   const { data: methodData } = useReferenceData('payment_method');
@@ -71,6 +72,20 @@ export function PurchaseOrderDetailPage() {
     queryKey: ['purchaseOrder', id],
     queryFn: () => apiClient.get(`/purchase-orders/${id}`).then((r) => r.data.data as PoDetail),
   });
+
+  // Direct approve only works for a single-step chain where this user is the
+  // current approver. Multi-step documents must be decided in /approvals.
+  const { data: approvalHistory = [] } = useQuery({
+    queryKey: ['po-approvals', id],
+    queryFn: () => approvalsApi.history('PurchaseOrder', Number(id)),
+    enabled: !!id && Number.isInteger(Number(id)),
+  });
+  const pendingApprovals = approvalHistory.filter((entry) => entry.status === 'pending');
+  const canApproveDirectly =
+    can('procurement.po.approve') &&
+    po?.status === 'submitted' &&
+    pendingApprovals.length === 1 &&
+    pendingApprovals[0].approver.id === user?.id;
 
   const submitMutation = useMutation({
     mutationFn: () => apiClient.put(`/purchase-orders/${id}/submit`),
@@ -207,7 +222,7 @@ export function PurchaseOrderDetailPage() {
               <Send className="mr-2 h-4 w-4" /> Submit for Approval
             </Button>
           )}
-          {po.status === 'submitted' && can('procurement.po.approve') && (
+          {canApproveDirectly && (
             <Button onClick={() => approveMutation.mutate()}>Approve</Button>
           )}
           <Button variant="outline" onClick={handlePrint}>

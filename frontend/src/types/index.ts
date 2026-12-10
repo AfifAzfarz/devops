@@ -62,6 +62,8 @@ export interface Permission {
 
 export interface Project {
   id: number;
+  /** UUID used in detail URLs — never expose the numeric id in links. */
+  publicId?: string;
   name: string;
   slug: string;
   description: string | null;
@@ -73,6 +75,14 @@ export interface Project {
   owner?: User;
   createdAt: string;
   updatedAt: string;
+  /** True for vendor-executed internal projects — shown as a corner ribbon. */
+  isInternal?: boolean;
+  /** Optional project logo displayed on cards with overlapping text. */
+  logoUrl?: string | null;
+  /** Internal-only: vendor executing the work and its scope statement. */
+  vendorId?: number | null;
+  vendor?: { id: number; name: string } | null;
+  scopeOfWork?: string | null;
 
   // Delivery tracking
   projectTypeId?: number | null;
@@ -537,6 +547,8 @@ export interface ProjectFilters {
   priority?: ProjectPriority;
   /** Only projects this user owns or is on the team for. */
   mine?: boolean;
+  /** Narrow to internal (vendor-executed) or external projects. Omit for both. */
+  isInternal?: boolean;
   page?: number;
   perPage?: number;
 }
@@ -883,6 +895,7 @@ export interface RequisitionApprovalStep {
     name: string;
     email: string;
     /** The approver's job title — printed on the requisition signature block. */
+    jobTitle?: { name: string } | null;
     position?: { name: string } | null;
   };
 }
@@ -1041,6 +1054,11 @@ export interface HelpdeskStats {
   };
   avgSatisfaction: number;
   totalRated: number;
+  /** Closed tickets that carried a resolution deadline, split by outcome. */
+  slaComplied: number;
+  slaBreached: number;
+  /** Complied ÷ (complied + breached), or null when no ticket has closed yet. */
+  slaComplianceRate: number | null;
 }
 
 export type HelpdeskTicketForm = Omit<HelpdeskTicket, 'id' | 'isActive' | 'createdAt' | 'updatedAt' | 'slug'>;

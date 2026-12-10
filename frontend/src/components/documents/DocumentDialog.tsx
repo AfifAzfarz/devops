@@ -31,7 +31,7 @@ interface UploadedFile {
 
 interface Document {
   id: number;
-  projectId: number;
+  projectId: number | string;
   title: string;
   content?: string | null;
   type: string;
@@ -43,7 +43,7 @@ interface Document {
 interface DocumentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  projectId: number;
+  projectId: number | string;
   document?: Document | null;
   onSuccess?: () => void;
 }

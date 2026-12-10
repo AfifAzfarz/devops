@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import {
   SlidersHorizontal,
   ClipboardCheck,
+  ChevronRight,
   ShieldCheck,
   Hash,
   Database,
@@ -42,7 +43,6 @@ import { CompanySettingsTab } from '@/features/admin/settings/CompanySettingsTab
 
 const TAB_KEYS = [
   'company',
-  'timesheet-rules',
   'approval-policies',
   'numbering',
   'reference-data',
@@ -51,6 +51,11 @@ const TAB_KEYS = [
   'helpdesk-portal',
   'careers-portal',
 ] as const;
+
+/** Old tab ids kept so bookmarked `?tab=` links still land somewhere sensible. */
+const LEGACY_TAB_ALIASES: Record<string, TabKey> = {
+  'timesheet-rules': 'approval-policies',
+};
 
 type TabKey = (typeof TAB_KEYS)[number];
 
@@ -77,8 +82,10 @@ const TAB_PERMISSION: Record<TabKey, string | string[] | null> = {
   // else, so the grant that guards those writes guards this tab too
   // (superadmins qualify via their wildcard).
   company: 'admin.settings.manage',
-  'timesheet-rules': 'timesheet.settings.manage',
-  'approval-policies': 'procurement.settings.manage',
+  // One tab holds both approval systems: the amount-tiered document policies
+  // and the timesheet routing rules. Either grant opens it; the sections below
+  // only render the half the viewer can actually write.
+  'approval-policies': ['procurement.settings.manage', 'timesheet.settings.manage'],
   // Numbering is procurement's tabs plus the two helpdesk series. A holder of
   // either grant sees the tab, and `NumberingTab` filters the rows to the ones
   // they can actually save — an admin who owns only helpdesk settings gets the
@@ -120,7 +127,8 @@ export function AdminSettingsPage() {
   const visibleTabs = TAB_KEYS.filter((key) => canSee(can, isSuperAdmin, key));
 
   const resolve = (key: TabKey | null): TabKey => {
-    if (key && TAB_KEYS.includes(key) && visibleTabs.includes(key)) return key;
+    const alias = key ? LEGACY_TAB_ALIASES[key] ?? key : null;
+    if (alias && TAB_KEYS.includes(alias) && visibleTabs.includes(alias)) return alias;
     return visibleTabs[0] ?? DEFAULT_TAB;
   };
 
@@ -163,7 +171,8 @@ export function AdminSettingsPage() {
   // they belong with.
   const visible = (key: TabKey) => visibleTabs.includes(key);
   const showCompany = visible('company');
-  const showTimesheet = visible('timesheet-rules');
+  const canManageTimesheetApproval = can('timesheet.settings.manage');
+  const canManageDocApproval = can('procurement.settings.manage');
   const showOther =
     visible('approval-policies') ||
     visible('numbering') ||
@@ -187,11 +196,6 @@ export function AdminSettingsPage() {
               <Building2 className="h-3.5 w-3.5" /> Company
             </TabsTrigger>
           )}
-          {showTimesheet && (
-            <TabsTrigger value="timesheet-rules" className="gap-2">
-              <ClipboardCheck className="h-3.5 w-3.5" /> Timesheet Approval Rules
-            </TabsTrigger>
-          )}
           {showPortal && (
             <TabsTrigger value="helpdesk-portal" className="gap-2">
               <Globe className="h-3.5 w-3.5" /> Helpdesk Portal
@@ -206,7 +210,7 @@ export function AdminSettingsPage() {
             <>
               {visible('approval-policies') && (
                 <TabsTrigger value="approval-policies" className="gap-2">
-                  <ShieldCheck className="h-3.5 w-3.5" /> Procurement Policies
+                  <ShieldCheck className="h-3.5 w-3.5" /> Approval Policy
                 </TabsTrigger>
               )}
               {visible('numbering') && (
@@ -239,16 +243,50 @@ export function AdminSettingsPage() {
           </TabsContent>
         )}
 
-        {showTimesheet && (
-          <TabsContent value="timesheet-rules" className="mt-4">
-            <TimesheetRulesTab />
-          </TabsContent>
-        )}
-
         {showOther && (
           <>
             <TabsContent value="approval-policies" className="mt-4">
-              <ApprovalPoliciesTab />
+              <div className="space-y-6">
+                {canManageDocApproval && <ApprovalPoliciesTab />}
+                {canManageTimesheetApproval && (
+                  <div>
+                    <h2 className="mb-3 text-lg font-semibold">Timesheet approval rules</h2>
+                    <div className="mb-3 flex gap-3 rounded-lg border border-border/50 bg-muted/25 p-4">
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
+                        <ClipboardCheck className="h-4 w-4 text-primary" />
+                      </div>
+                      <div className="space-y-1.5 text-sm">
+                        <p className="font-medium">How a timesheet entry finds its approver</p>
+                        <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground">
+                          {['Category + project + users', 'Category only', 'Any matching rule'].map((step, index) => (
+                            <li key={step} className="flex items-center gap-1.5">
+                              {index > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground/60" />}
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-xs ${
+                                  index === 0 ? 'bg-primary/10 font-medium text-primary' : 'bg-background/60'
+                                }`}
+                              >
+                                {step}
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                        <p className="text-xs text-muted-foreground">
+                          The first active rule by sort order wins. The rule's approver type
+                          (project role, users, direct manager or app role) resolves who signs.
+                          With no rule, the fallback is project owner → direct manager → super-admin.
+                        </p>
+                      </div>
+                    </div>
+                    <TimesheetRulesTab />
+                  </div>
+                )}
+                {!canManageDocApproval && !canManageTimesheetApproval && (
+                  <p className="text-sm text-muted-foreground">
+                    You do not hold a permission to edit approval settings.
+                  </p>
+                )}
+              </div>
             </TabsContent>
             <TabsContent value="numbering" className="mt-4">
               <NumberingTab />

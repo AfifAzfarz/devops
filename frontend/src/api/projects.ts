@@ -63,6 +63,7 @@ export const projectsApi = {
     if (filters?.status) params.append('status', filters.status);
     if (filters?.priority) params.append('priority', filters.priority);
     if (filters?.mine) params.append('mine', 'true');
+    if (filters?.isInternal !== undefined) params.append('isInternal', String(filters.isInternal));
     if (filters?.page) params.append('page', filters.page.toString());
     if (filters?.perPage) params.append('per_page', filters.perPage.toString());
 
@@ -70,7 +71,7 @@ export const projectsApi = {
     return response.data;
   },
 
-  getProject: async (id: number): Promise<ApiResponse<Project>> => {
+  getProject: async (id: number | string): Promise<ApiResponse<Project>> => {
     const response = await apiClient.get<ApiResponse<Project>>(`/projects/${id}`);
     return response.data;
   },
@@ -80,12 +81,12 @@ export const projectsApi = {
     return response.data;
   },
 
-  updateProject: async (id: number, data: Partial<Project>): Promise<ApiResponse<Project>> => {
+  updateProject: async (id: number | string, data: Partial<Project>): Promise<ApiResponse<Project>> => {
     const response = await apiClient.put<ApiResponse<Project>>(`/projects/${id}`, data);
     return response.data;
   },
 
-  deleteProject: async (id: number): Promise<void> => {
+  deleteProject: async (id: number | string): Promise<void> => {
     await apiClient.delete(`/projects/${id}`);
   },
 
@@ -93,7 +94,7 @@ export const projectsApi = {
    * Join a project's team yourself. Only allowed when the project has
    * `allowSelfEnroll` on; the server picks the lowest-privilege role.
    */
-  enroll: async (id: number): Promise<ApiResponse<unknown>> => {
+  enroll: async (id: number | string): Promise<ApiResponse<unknown>> => {
     const response = await apiClient.post<ApiResponse<unknown>>(`/projects/${id}/enroll`);
     return response.data;
   },
@@ -107,7 +108,7 @@ export const projectsApi = {
    * `can('timesheet.entry.read.team')` before rendering the panel.
    */
   getContribution: async (
-    id: number,
+    id: number | string,
     from: string,
     to: string
   ): Promise<ApiResponse<ProjectContribution>> => {

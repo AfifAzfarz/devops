@@ -1189,7 +1189,7 @@ function SlaDetailsCard({ ticket }: { ticket: HelpdeskTicket }) {
     if (!deadline) return null;
     const shown =
       status.state === 'met'
-        ? 'Met'
+        ? 'Complied'
         : status.state === 'late'
           ? `Breached — ${formatSlaDuration(status)}`
           : `${formatSlaDuration(status)} remaining`;

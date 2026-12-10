@@ -68,6 +68,8 @@ export interface ApprovalsSummary {
 
 export interface TeamSummary {
   teams: { id: number; name: string; type: string; role: string }[];
+  /** Human label for the tab: team name, department name, or "Direct reports". */
+  scopeLabel: string;
   headcount: number;
   canSeeHours: boolean;
   activeToday: number | null;

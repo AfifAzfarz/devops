@@ -13,6 +13,7 @@ import {
   Paperclip,
   Star,
   Settings,
+  Gauge,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +30,7 @@ import {
 } from '@/components/ui/select';
 import { FormDialog } from '@/components/ui/form-dialog';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { StatCard } from '@/components/stat-card';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, type DataTableColumn } from '@/components/DataTable';
 import apiClient from '@/api/client';
@@ -44,6 +46,7 @@ import {
   User,
 } from '@/types';
 import { formatRelativeTime } from '@/lib/utils';
+import { SlaIndicator } from '@/components/SlaIndicator';
 import toast from '@/lib/toast';
 import { can } from '@/lib/roles';
 
@@ -227,6 +230,7 @@ export function HelpdeskPage() {
     resolvedToday: 0, closedToday: 0, myOpenTickets: 0,
     priority: { urgent: 0, high: 0, medium: 0, low: 0 },
     avgSatisfaction: 0, totalRated: 0,
+    slaComplied: 0, slaBreached: 0, slaComplianceRate: null,
   };
   const categories: HelpdeskCategory[] = categoriesData || [];
   const projects: { id: number; name: string; slug: string; status: string }[] = projectsData || [];
@@ -319,6 +323,11 @@ export function HelpdeskPage() {
       header: 'Status',
       render: (ticket) => getStatusBadge(ticket.status),
     },
+    {
+      key: 'sla',
+      header: 'SLA',
+      render: (ticket) => <SlaIndicator ticket={ticket} />,
+    },
     ...(userRole !== 'viewer'
       ? [{
           key: 'assigned',
@@ -395,104 +404,138 @@ export function HelpdeskPage() {
         )}
       </PageHeader>
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Open</p>
-                <p className="text-2xl font-bold text-blue-600">{stats.open}</p>
-              </div>
-              <Clock className="h-8 w-8 text-blue-500" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">In Progress</p>
-                <p className="text-2xl font-bold text-yellow-600">{stats.inProgress}</p>
-              </div>
-              <Loader2 className="h-8 w-8 text-yellow-500" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Awaiting</p>
-                <p className="text-2xl font-bold text-orange-600">{stats.awaitingResponse}</p>
-              </div>
-              <MessageSquare className="h-8 w-8 text-orange-500" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Resolved Today</p>
-                <p className="text-2xl font-bold text-green-600">{stats.resolvedToday}</p>
-              </div>
-              <CheckCircle className="h-8 w-8 text-green-500" />
-            </div>
-          </CardContent>
-        </Card>
+      {/* ── KPI row ─────────────────────────────────────────────────────── */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <StatCard
+          label="Open"
+          value={stats.open}
+          icon={Clock}
+          iconClassName="text-blue-500"
+          valueClassName="text-blue-600"
+        />
+        <StatCard
+          label="In Progress"
+          value={stats.inProgress}
+          icon={Loader2}
+          iconClassName="text-yellow-500"
+          valueClassName="text-yellow-600"
+        />
+        <StatCard
+          label="Awaiting"
+          value={stats.awaitingResponse}
+          icon={MessageSquare}
+          iconClassName="text-orange-500"
+          valueClassName="text-orange-600"
+        />
+        <StatCard
+          label="Resolved Today"
+          value={stats.resolvedToday}
+          icon={CheckCircle}
+          iconClassName="text-green-500"
+          valueClassName="text-green-600"
+        />
+        <StatCard
+          label="SLA Complied"
+          value={stats.slaComplianceRate == null ? '—' : `${stats.slaComplianceRate}%`}
+          caption={
+            stats.slaComplianceRate == null
+              ? 'No closed tickets yet'
+              : `${stats.slaComplied} complied · ${stats.slaBreached} breached`
+          }
+          icon={Gauge}
+          iconClassName={
+            stats.slaComplianceRate != null && stats.slaComplianceRate < 80
+              ? 'text-amber-500'
+              : 'text-green-500'
+          }
+          valueClassName={
+            stats.slaComplianceRate == null
+              ? 'text-muted-foreground'
+              : stats.slaComplianceRate < 80
+                ? 'text-destructive'
+                : 'text-green-600'
+          }
+        />
       </div>
 
-      {/* Priority Summary */}
-      <div className="grid gap-4 sm:grid-cols-5">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2">
-              <div className="h-3 w-3 rounded-full bg-red-600" />
-              <span className="text-sm">Urgent</span>
-              <span className="ml-auto font-bold">{stats.priority.urgent}</span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2">
-              <div className="h-3 w-3 rounded-full bg-red-400" />
-              <span className="text-sm">High</span>
-              <span className="ml-auto font-bold">{stats.priority.high}</span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2">
-              <div className="h-3 w-3 rounded-full bg-yellow-400" />
-              <span className="text-sm">Medium</span>
-              <span className="ml-auto font-bold">{stats.priority.medium}</span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2">
-              <div className="h-3 w-3 rounded-full bg-green-400" />
-              <span className="text-sm">Low</span>
-              <span className="ml-auto font-bold">{stats.priority.low}</span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2">
-              <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-              <span className="text-sm">Satisfaction</span>
-              <span className="ml-auto font-bold">
-                {stats.avgSatisfaction > 0 ? `${stats.avgSatisfaction.toFixed(1)}/5` : '-'}
+      {/* ── Insight strip: SLA bar · priority mix · satisfaction ────────── */}
+      <Card>
+        <CardContent className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 py-4">
+          {/* SLA compliance bar */}
+          <div className="min-w-[220px] flex-1 space-y-1.5">
+            <div className="flex items-baseline justify-between text-xs">
+              <span className="font-medium text-muted-foreground">SLA compliance</span>
+              <span className="tabular-nums text-muted-foreground">
+                {stats.slaComplianceRate == null
+                  ? '—'
+                  : `${stats.slaComplied} / ${stats.slaComplied + stats.slaBreached}`}
               </span>
             </div>
-          </CardContent>
-        </Card>
-      </div>
+            <div className="flex h-2 overflow-hidden rounded-full bg-muted">
+              {stats.slaComplied + stats.slaBreached > 0 ? (
+                <>
+                  <div
+                    className="h-full bg-green-500"
+                    style={{ width: `${(stats.slaComplied / (stats.slaComplied + stats.slaBreached)) * 100}%` }}
+                  />
+                  <div
+                    className="h-full bg-red-500"
+                    style={{ width: `${(stats.slaBreached / (stats.slaComplied + stats.slaBreached)) * 100}%` }}
+                  />
+                </>
+              ) : (
+                <div className="h-full w-full bg-muted" />
+              )}
+            </div>
+            <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-green-500" /> Complied
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-red-500" /> Breached
+              </span>
+            </div>
+          </div>
+
+          <div className="hidden h-10 w-px bg-border/50 lg:block" />
+
+          {/* Priority mix */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">Priority mix</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              {[
+                { label: 'Urgent', count: stats.priority.urgent, dot: 'bg-red-600' },
+                { label: 'High', count: stats.priority.high, dot: 'bg-red-400' },
+                { label: 'Medium', count: stats.priority.medium, dot: 'bg-yellow-400' },
+                { label: 'Low', count: stats.priority.low, dot: 'bg-green-400' },
+              ].map((p) => (
+                <span key={p.label} className="inline-flex items-center gap-1.5">
+                  <span className={`h-2 w-2 rounded-full ${p.dot}`} />
+                  <span className="text-muted-foreground">{p.label}</span>
+                  <span className="font-semibold tabular-nums">{p.count}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="hidden h-10 w-px bg-border/50 lg:block" />
+
+          {/* Satisfaction */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">Satisfaction</p>
+            <p className="flex items-center gap-1.5 text-sm">
+              <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
+              <span className="font-semibold tabular-nums">
+                {stats.avgSatisfaction > 0 ? stats.avgSatisfaction.toFixed(1) : '—'}
+              </span>
+              <span className="text-muted-foreground">/ 5</span>
+              {stats.totalRated > 0 && (
+                <span className="text-xs text-muted-foreground">({stats.totalRated} rated)</span>
+              )}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
 
       <DataTable
         columns={columns}

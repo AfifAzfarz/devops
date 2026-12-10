@@ -17,7 +17,7 @@ import toast from '@/lib/toast';
 
 interface Incident {
   id: number;
-  projectId: number;
+  projectId: number | string;
   title: string;
   description?: string | null;
   severity: string;
@@ -30,7 +30,7 @@ interface Incident {
 interface IncidentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  projectId: number;
+  projectId: number | string;
   incident?: Incident | null;
   onSuccess?: () => void;
 }

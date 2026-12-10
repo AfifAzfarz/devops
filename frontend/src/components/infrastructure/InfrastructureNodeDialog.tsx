@@ -16,7 +16,7 @@ import toast from '@/lib/toast';
 
 interface InfrastructureNode {
   id: number;
-  projectId: number;
+  projectId: number | string;
   environmentId?: number | null;
   name: string;
   hostname: string;
@@ -37,7 +37,7 @@ interface InfrastructureNode {
 interface InfrastructureNodeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  projectId: number;
+  projectId: number | string;
   environmentId?: number | null;
   node?: InfrastructureNode | null;
   onSuccess?: () => void;

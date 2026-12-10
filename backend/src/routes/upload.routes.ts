@@ -160,6 +160,56 @@ router.post(
   }
 );
 
+// ── Project logo ─────────────────────────────────────────────────────────────
+// Single image per upload, image-only allowlist. Served through the existing
+// authenticated /file/... route; project cards are a staff-only surface.
+
+const projectLogoDir = path.join(uploadsDir, "project-logos");
+if (!fs.existsSync(projectLogoDir)) fs.mkdirSync(projectLogoDir, { recursive: true });
+
+const LOGO_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".svg"]);
+const LOGO_MIME = new Set(["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
+const logoUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, projectLogoDir),
+    filename: (_req, file, cb) =>
+      cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname).toLowerCase()}`),
+  }),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!LOGO_MIME.has(file.mimetype) || !LOGO_EXT.has(path.extname(file.originalname).toLowerCase())) {
+      cb(new AppError(400, "Logo must be a PNG, JPG, WebP or SVG image"));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+// POST /api/upload/project-logo — upload one project image; returns its URL.
+router.post(
+  "/project-logo",
+  authenticate,
+  logoUpload.single("logo"),
+  async (req: RequestWithUser, res: Response, next: NextFunction) => {
+    try {
+      const file = req.file as Express.Multer.File | undefined;
+      if (!file) throw new AppError(400, "No logo file provided");
+      res.status(201).json({
+        success: true,
+        data: {
+          name: file.originalname,
+          size: file.size,
+          mimeType: file.mimetype,
+          url: `/api/upload/file/project-logos/${file.filename}`,
+        },
+        message: "Logo uploaded",
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // GET /api/upload/file/:projectPath/:filename - Serve uploaded file
 router.get(
   "/file/:projectPath/:filename",

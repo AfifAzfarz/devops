@@ -41,7 +41,7 @@ import {
   HelpdeskStats,
 } from '@/types';
 import toast from '@/lib/toast';
-import { formatSlaDuration, resolutionSlaStatus } from '@/lib/sla';
+import { SlaIndicator } from '@/components/SlaIndicator';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -115,33 +115,6 @@ function timeAgo(date: string) {
  * drives the detail page, so the two screens can never disagree about a
  * ticket that is a minute from breach.
  */
-function SlaCell({ ticket }: { ticket: HelpdeskTicket }) {
-  const status = resolutionSlaStatus(ticket);
-  if (!status.deadline) {
-    return <span className="text-muted-foreground text-sm">—</span>;
-  }
-  if (status.state === 'met') {
-    return (
-      <Badge variant="outline" className="border-green-300 text-green-700 dark:border-green-700 dark:text-green-400">
-        Met
-      </Badge>
-    );
-  }
-  if (status.state === 'late') {
-    return (
-      <Badge variant="outline" className="border-red-300 text-red-700 dark:border-red-700 dark:text-red-400">
-        {formatSlaDuration(status)}
-      </Badge>
-    );
-  }
-  // Inside the window: amber once under a day, neutral with more room.
-  const soon = status.hoursRemaining <= 24;
-  return (
-    <span className={soon ? 'text-amber-600 dark:text-amber-400 text-sm' : 'text-muted-foreground text-sm'}>
-      {formatSlaDuration(status)}
-    </span>
-  );
-}
 
 // ── Main Component ──────────────────────────────────────────────────────────
 
@@ -283,6 +256,7 @@ export function HelpdeskManagePage() {
     total: 0, open: 0, inProgress: 0, awaitingResponse: 0, resolvedToday: 0, closedToday: 0,
     myOpenTickets: 0, priority: { urgent: 0, high: 0, medium: 0, low: 0 },
     avgSatisfaction: 0, totalRated: 0,
+    slaComplied: 0, slaBreached: 0, slaComplianceRate: null,
   };
 
   const categories: HelpdeskCategory[] = categoriesData || [];
@@ -385,7 +359,7 @@ export function HelpdeskManagePage() {
     {
       key: 'sla',
       header: 'SLA',
-      render: (ticket) => <SlaCell ticket={ticket} />,
+      render: (ticket) => <SlaIndicator ticket={ticket} />,
     },
     {
       key: 'createdAt',
@@ -481,6 +455,20 @@ export function HelpdeskManagePage() {
           label="Urgent/High"
           value={(stats.priority?.urgent || 0) + (stats.priority?.high || 0)}
           valueClassName="text-purple-600"
+        />
+        <StatCard
+          label="SLA Complied"
+          value={stats.slaComplianceRate == null ? '—' : `${stats.slaComplianceRate}%`}
+          caption={
+            stats.slaComplianceRate == null
+              ? 'No closed tickets with a deadline yet'
+              : `${stats.slaComplied} complied · ${stats.slaBreached} breached`
+          }
+          valueClassName={
+            stats.slaComplianceRate != null && stats.slaComplianceRate < 80
+              ? 'text-destructive'
+              : 'text-green-600'
+          }
         />
       </div>
 

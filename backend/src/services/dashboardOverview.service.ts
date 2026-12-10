@@ -254,6 +254,8 @@ export async function teamBlock(userId: number, access: ResolvedAccess) {
     select: { teamId: true, teamRole: true, team: { select: { id: true, name: true, type: true } } },
   });
 
+  let scopeLabel = "";
+
   // A department head runs people without leading a squad, so looking only at
   // TeamMember returned null for them and the page dropped the whole section.
   // Widen to the teams owned by the departments they manage — still bounded by
@@ -278,26 +280,62 @@ export async function teamBlock(userId: number, access: ResolvedAccess) {
         teamRole: "head",
         team: { id: team.id, name: team.name, type: team.type },
       }));
+      scopeLabel = managedDepartments.map((department) => department.name).join(", ");
     }
   }
 
-  if (memberships.length === 0) return null;
+  if (memberships.length > 0 && !scopeLabel) {
+    scopeLabel = memberships.map((member) => member.team.name).join(", ");
+  }
 
-  const teamIds = memberships.map((member) => member.teamId);
+  // Direct reports — people whose reporting line points at this user. Checked
+  // even alongside teams so a lead's own reports are never dropped from the
+  // member set just because they are not on the same squad.
+  const directReports = await prisma.user.findMany({
+    where: { directManagerId: userId, isActive: true },
+    select: { id: true, name: true },
+  });
+  const directReportIds = directReports.map((report) => report.id);
+
+  if (memberships.length === 0 && directReportIds.length === 0) return null;
+  if (!scopeLabel) scopeLabel = "Direct reports";
+
+  const teamIds = memberships.map((member) => member.teamId).filter((id) => id > 0);
   const today = startOfDay(new Date());
   const weekStart = new Date(today.getTime() - ((today.getDay() + 6) % 7) * DAY_MS);
 
-  const members = await prisma.teamMember.findMany({
-    where: { teamId: { in: teamIds }, isActive: true },
-    select: {
-      userId: true,
-      teamRole: true,
-      teamId: true,
-      user: { select: { id: true, name: true, isActive: true } },
-    },
-  });
+  const teamMembers =
+    teamIds.length > 0
+      ? await prisma.teamMember.findMany({
+          where: { teamId: { in: teamIds }, isActive: true },
+          select: {
+            userId: true,
+            teamRole: true,
+            teamId: true,
+            user: { select: { id: true, name: true, isActive: true } },
+          },
+        })
+      : [];
 
-  const memberIds = [...new Set(members.map((member) => member.userId))];
+  // Team members first, then direct reports who are not already on a team —
+  // one deduplicated roster feeding every query below.
+  const teamMemberIds = new Set(teamMembers.map((member) => member.userId));
+  const combinedMembers = [
+    ...teamMembers.map((member) => ({
+      userId: member.userId,
+      teamRole: member.teamRole,
+      user: member.user,
+    })),
+    ...directReports
+      .filter((report) => !teamMemberIds.has(report.id))
+      .map((report) => ({
+        userId: report.id,
+        teamRole: "report",
+        user: { id: report.id, name: report.name, isActive: true },
+      })),
+  ];
+
+  const memberIds = [...new Set(combinedMembers.map((member) => member.userId))];
 
   const [weekEntries, openIncidents, openTickets, memberTasks] = await Promise.all([
     prisma.timeEntry.findMany({
@@ -356,7 +394,7 @@ export async function teamBlock(userId: number, access: ResolvedAccess) {
 
   const totalWeekHours = round1([...hoursByUser.values()].reduce((sum, value) => sum + value, 0));
 
-  const leaderboard = members
+  const leaderboard = combinedMembers
     .map((member) => ({
       userId: member.userId,
       name: member.user?.name ?? `User ${member.userId}`,
@@ -411,6 +449,7 @@ export async function teamBlock(userId: number, access: ResolvedAccess) {
       type: member.team.type,
       role: member.teamRole,
     })),
+    scopeLabel,
     headcount: memberIds.length,
     canSeeHours,
     activeToday: canSeeHours ? activeUsers.size : null,
