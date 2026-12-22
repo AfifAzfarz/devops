@@ -93,13 +93,19 @@ are assigned in Access Control — `it@` is the only `super-admin`.
 - Parameterized database queries through Prisma ORM
 
 ### Development
+Use ***Node v20*** to avoid any error when running project.
 
 To run locally outside of docker:
 
 **Backend:**
+
+1. copy .env file to directory ./backend
+2. run below command
+
 ```bash
 cd backend
 npm install
+npx prisma generate 
 npm run db:push
 npm run seed          # dry run — prints planned writes, changes nothing
 npm run seed:apply    # apply
@@ -107,6 +113,10 @@ npm run dev
 ```
 
 **Frontend:**
+
+1. copy .env file to directory ./frontend
+2. run below command
+
 ```bash
 cd frontend
 npm install
