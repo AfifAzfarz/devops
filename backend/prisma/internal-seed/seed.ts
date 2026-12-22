@@ -117,9 +117,13 @@ interface DirectoryUser {
   name: string;
   email: string;
   emailGenerated?: boolean;
-  department: string;
+  /** Department CODE, or null for people who sit above every department (CEO,
+   *  a division head whose division has no department row). */
+  department: string | null;
   unit: string | null;
+  /** Functional title — free text, created on demand in `job_titles`. */
   jobTitle: string;
+  /** Position NAME from `org/positions.json`, not a grade band. */
   position: string | null;
   employmentType: string | null;
   managerEmployeeId: string | null;
@@ -130,6 +134,7 @@ interface DirectoryUser {
   action: "add" | "replace";
   previousEmail?: string;
   userId?: number;
+  note?: string;
 }
 
 interface Directory {
@@ -810,12 +815,13 @@ async function main() {
   }
 
   console.log(
-    `\n── directory ──\nIT directory: ${dir.counts.total} rows — ` +
+    `\n── directory ──\ndirectory: ${dir.counts.total} rows — ` +
       `${dir.counts.replace} replace, ${dir.counts.add} add, ${dir.counts.remain} remain`
   );
 
-  const department = await prisma.department.findUnique({ where: { code: IT_DEPARTMENT_CODE } });
-  if (!department) {
+  const departments = await prisma.department.findMany();
+  const departmentByCode = new Map(departments.map((d) => [d.code, d]));
+  if (!departmentByCode.has(IT_DEPARTMENT_CODE)) {
     throw new Error(`Department ${IT_DEPARTMENT_CODE} does not exist — run the base seed first.`);
   }
 
@@ -823,12 +829,39 @@ async function main() {
   const unitByCode = new Map(units.map((u) => [u.code, u]));
   const jobTitles = await prisma.jobTitle.findMany();
   const jobTitleByName = new Map(jobTitles.map((j) => [j.name, j]));
+  const positions = await prisma.position.findMany();
+  const positionByName = new Map(positions.map((p) => [p.name, p]));
+  const employmentTypes = await prisma.employmentType.findMany();
+  const employmentTypeByName = new Map(employmentTypes.map((e) => [e.name, e]));
 
   const missingUnits = [...new Set(dir.users.map((u) => u.unit).filter(Boolean))].filter(
     (code) => !unitByCode.has(code as string)
   );
   if (missingUnits.length) {
     throw new Error(`Unknown unit code(s): ${missingUnits.join(", ")} — create the unit rows first.`);
+  }
+
+  // A department, position or employment type that the file names but `org/`
+  // never creates is a data error, not a next-iteration problem — silently
+  // seeding those people with a null department is how the directory lost its
+  // structure the first time.
+  const missingDepartments = [...new Set(dir.users.map((u) => u.department).filter(Boolean))].filter(
+    (code) => !departmentByCode.has(code as string)
+  );
+  if (missingDepartments.length) {
+    throw new Error(`Unknown department code(s): ${missingDepartments.join(", ")} — add them to org/departments.json.`);
+  }
+  const missingPositions = [...new Set(dir.users.map((u) => u.position).filter(Boolean))].filter(
+    (name) => !positionByName.has(name as string)
+  );
+  if (missingPositions.length) {
+    throw new Error(`Unknown position(s): ${missingPositions.join(", ")} — add them to org/positions.json.`);
+  }
+  const missingEmploymentTypes = [...new Set(dir.users.map((u) => u.employmentType).filter(Boolean))].filter(
+    (name) => !employmentTypeByName.has(name as string)
+  );
+  if (missingEmploymentTypes.length) {
+    throw new Error(`Unknown employment type(s): ${missingEmploymentTypes.join(", ")} — add them to org/employment-types.json.`);
   }
 
   // Functional titles the paste introduces. Created on demand, never deleted.
@@ -856,13 +889,14 @@ async function main() {
   for (const u of dir.users) {
     const unit = u.unit ? unitByCode.get(u.unit) : null;
 
-    // Resolve the manager by employee id if one was supplied; the paste gives
-    // none, so this stays null and the org chart is wired elsewhere.
+    // Resolve the manager by employee id, if that person is already in the
+    // database. Managers are often created by this very run, and the file is
+    // ordered by department rather than by seniority, so a miss here is not an
+    // error — the linking pass after the loop fills every remaining report.
     let managerId: number | null = null;
     if (u.managerEmployeeId) {
       const mgr = await prisma.user.findUnique({ where: { employeeId: u.managerEmployeeId }, select: { id: true } });
-      if (!mgr) warnings.push(`${u.employeeId}: manager ${u.managerEmployeeId} not found`);
-      else managerId = mgr.id;
+      if (mgr) managerId = mgr.id;
     }
 
     if (u.action === "replace") {
@@ -904,14 +938,26 @@ async function main() {
         name: u.name,
         email: u.email,
         employeeId: u.employeeId,
-        departmentId: department.id,
+        departmentId: u.department ? departmentByCode.get(u.department)!.id : null,
         unitId: unit?.id ?? null,
+        positionId: u.position ? positionByName.get(u.position)!.id : null,
         jobTitleId: jobTitleByName.get(u.jobTitle)?.id ?? null,
+        employmentTypeId: u.employmentType ? employmentTypeByName.get(u.employmentType)!.id : null,
+        directManagerId: managerId,
+        joinDate: u.joinDate ? new Date(u.joinDate) : null,
         isActive: u.isActive,
         mustChangePassword: u.mustChangePassword,
       };
 
-      const changed = Object.entries(desired).filter(([k, v]) => (target as any)[k] !== v);
+      // Prisma compares Date objects by identity, so a joinDate read back from
+      // the database would always look "changed" without this normalisation.
+      const changed = Object.entries(desired).filter(([k, v]) => {
+        const old = (target as any)[k];
+        if (v instanceof Date || old instanceof Date) {
+          return (v as Date | null)?.getTime() !== (old as Date | null)?.getTime();
+        }
+        return old !== v;
+      });
 
       // Roles are reconciled even when no column changed — a role edit in the
       // file (e.g. afif@ -> it@ for super-admin) must not be a silent no-op.
@@ -1010,10 +1056,13 @@ async function main() {
             email: u.email,
             password: userPassword,
             employeeId: u.employeeId,
-            departmentId: department.id,
+            departmentId: u.department ? departmentByCode.get(u.department)!.id : null,
             unitId: unit?.id ?? null,
+            positionId: u.position ? positionByName.get(u.position)!.id : null,
             jobTitleId: jobTitleByName.get(u.jobTitle)?.id ?? null,
+            employmentTypeId: u.employmentType ? employmentTypeByName.get(u.employmentType)!.id : null,
             directManagerId: managerId,
+            joinDate: u.joinDate ? new Date(u.joinDate) : null,
             isActive: u.isActive,
             mustChangePassword: effectiveMustChange,
           },
@@ -1042,6 +1091,47 @@ async function main() {
   if (dir.generatedEmails.length) {
     console.log(`\n${dir.generatedEmails.length} email(s) were generated because the source left them blank:`);
     for (const g of dir.generatedEmails) console.log(`  ${g.employeeId} -> ${g.email}`);
+  }
+
+  // Second pass: report lines. The main loop can only link a person to a
+  // manager that already existed, and the file is ordered by department — the
+  // CEO, the division heads and most managers come after the people who report
+  // to them. Now that every row exists, resolve what is still missing.
+  {
+    const unresolved = dir.users.filter((u) => u.managerEmployeeId);
+    const byEmployeeId = new Map(
+      (await prisma.user.findMany({ where: { employeeId: { not: null } }, select: { id: true, employeeId: true, directManagerId: true } }))
+        .map((r) => [r.employeeId as string, r])
+    );
+    let linked = 0;
+    let already = 0;
+    for (const u of unresolved) {
+      const self = byEmployeeId.get(u.employeeId);
+      const mgr = byEmployeeId.get(u.managerEmployeeId as string);
+      if (!self) continue; // skipped for a reason already reported
+      if (!mgr) {
+        warnings.push(`${u.employeeId}: manager ${u.managerEmployeeId} does not exist`);
+        continue;
+      }
+      if (self.directManagerId === mgr.id) {
+        already += 1;
+        continue;
+      }
+      linked += 1;
+      if (APPLY) {
+        plan.push({
+          action: "replace",
+          userId: self.id,
+          employeeId: u.employeeId,
+          restore: { directManagerId: self.directManagerId },
+        });
+        await prisma.user.update({ where: { id: self.id }, data: { directManagerId: mgr.id } });
+      }
+    }
+    console.log(
+      `\nreport lines: ${already + linked} of ${unresolved.length} resolved ` +
+        `(${already} already correct, ${linked} linked now)`
+    );
   }
 
   if (APPLY && plan.length) {

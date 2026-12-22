@@ -28,6 +28,18 @@
     "gradeLevel": 4
   },
   {
+    "name": "Executive",
+    "gradeLevel": null
+  },
+  {
+    "name": "Non-Executive",
+    "gradeLevel": null
+  },
+  {
+    "name": "Consultant",
+    "gradeLevel": null
+  },
+  {
     "name": "Junior Executive",
     "gradeLevel": 3
   },
