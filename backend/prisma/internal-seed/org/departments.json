@@ -3,7 +3,7 @@
     "code": "IT",
     "name": "Information Technology",
     "parent": null,
-    "managerEmail": "azfar@map2u.com.my"
+    "managerEmail": "afif@map2u.com.my"
   },
   {
     "code": "HR",
@@ -15,7 +15,7 @@
     "code": "FIN",
     "name": "Finance",
     "parent": null,
-    "managerEmail": "account@map2u.com.my"
+    "managerEmail": "syafira@map2u.com.my"
   },
   {
     "code": "PMO",
@@ -27,12 +27,18 @@
     "code": "BD",
     "name": "Business Development",
     "parent": null,
-    "managerEmail": null
+    "managerEmail": "sufi@map2u.com.my"
   },
   {
     "code": "DID",
     "name": "Data Intelligence",
     "parent": null,
-    "managerEmail": null
+    "managerEmail": "syarifuddin@map2u.com.my"
+  },
+  {
+    "code": "CC",
+    "name": "Corporate Communications",
+    "parent": null,
+    "managerEmail": "anissuhimi@map2u.com.my"
   }
 ]

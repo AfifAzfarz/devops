@@ -3,3 +3,6 @@ dist/
 dist-seed/
 .env
 *.log
+
+# Written by `seed --apply`: the run's own staff data and the undo plan.
+prisma/internal-seed/rollback-plan.json

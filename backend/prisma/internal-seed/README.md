@@ -152,17 +152,44 @@ byte-identical.
 
 - **`existing`** — the live `users` table as read 2026-12-22, with department,
   unit and position as codes/names rather than raw ids. 16 people.
-- **`directory`** — the IT list supplied 2026-12-22. 44 rows: **11 replace,
-  33 add, 5 remain**. `action` on each row says which.
+- **`directory`** — the company list (`Employee_Data.xlsx`, 95 rows, received
+  2026-12-22) merged with the earlier IT paste. 99 rows: **14 replace,
+  85 add, 1 remain**. `action` on each row says which.
 - **`drift`** — where the edited reference lists no longer match live data.
+
+Each row carries `department` (a department **code**, or `null` for people above
+every department), `position` (a name from `org/positions.json`, not a grade
+band), `employmentType`, `joinDate` and `managerEmployeeId`. The seeder resolves
+all five; a code or name the file uses that `org/` never creates is a hard
+error, not a silent null.
+
+**Department comes from the reporting line.** The Excel has no department
+column, so each person inherits the department of the manager chain's first head
+(`HEAD_DEPT` in the generator). The CEO and the Head of Division, Project
+Delivery Services have no department row, and two people report through them, so
+those rows keep `department: null` with a `note`.
+
+**Report lines are two-pass.** The file is ordered by department, not seniority,
+so the main loop often reaches a person before their manager exists. A second
+pass after the loop links every remaining `managerEmployeeId`; a manager that
+genuinely does not exist is a warning.
+
+**Three rows are absent from the Excel** — `M2U137`, `M2U171`, `M2U178` — and
+kept exactly as the earlier paste had them, with null position, type and join
+date. `it@map2u.com.my` (`M2U999`) is the fourth: the service account in `remain`.
+
+**Four addresses disagree between the two sources.** `M2U045`, `M2U227`,
+`M2U147` and `M2U183` keep the address already in the file; the Excel's
+alternative is recorded per row and flagged in `generatedEmails`. Verify which
+is authoritative before these reach real mail.
 
 ## `org/`
 
 | File | Rows |
 |---|---|
-| `departments.json` | 6 — code, name, parent, manager email |
+| `departments.json` | 7 — code, name, parent, manager email |
 | `units.json` | 6 — code, name, owning department |
-| `positions.json` | 14 — name, grade level (nullable) |
+| `positions.json` | 17 — name, grade level (nullable) |
 | `employment-types.json` | 2 |
 | `job-titles.json` | 6 |
 | `roles.json` | 9 — name, level, colour, description |
@@ -258,6 +285,10 @@ phase runs them in this order for you.
 
 Nothing deletes.
 
+An `add` row whose email already exists is skipped with a warning — it never
+updates. That means enriching a person later requires flipping their row to
+`replace`; the current file does exactly that for the 14 people it rewrites.
+
 ## Directory matching
 
 Email is the primary key. Four people changed address and were matched by
@@ -270,13 +301,20 @@ name-token containment, recorded as `previousEmail`:
 | `M2U166 fakhrul@map2u.com.my` | `fakhrul.irfan@map2u.com.my` |
 | `M2U045 aimanmuiz@map2u.com.my` | `aiman@map2u.com.my` |
 
+A fifth, from the live table rather than a previous paste: `M2U161
+syafira@map2u.com.my` replaces `account@map2u.com.my`.
+
 Safety: a new email belonging to someone else is skipped with a warning;
 `mustChangePassword` is set only on created accounts, never on existing staff;
 `--apply` writes `rollback-plan.json` first and `--rollback --apply` undoes it.
+The plan is overwritten each run, so keep a copy if two runs must both be
+reversible.
 
 **Six emails were generated** because the source left the Digital Innovation
 rows blank — `aniq.irfan@`, `jamaliah@`, `adidah@`, `azim@`, `nurul.ain@`,
-`imran@`. Flagged in `generatedEmails`. Verify before these reach real mail.
+`imran@`. Flagged in `generatedEmails`. The company list now disagrees on four
+of them (it additionally moves `M2U045`); the file keeps its own address and
+records the alternative. Verify before these reach real mail.
 
 ## `drift` — check before applying
 
@@ -290,8 +328,8 @@ Edited reference values with live rows still pointing at them:
 
 `project_priority` changed from `low/medium/high/urgent/critical` to
 `simple/intermediate/advanced` — every existing project is on a value that no
-longer has a dropdown entry. `division` has `DI` and `CC` with no matching
-department row.
+longer has a dropdown entry. `division` now has a `CC` department; `DI` remains
+a unit under IT, so it is still reported as a division with no department.
 
 Reference writes are upsert-only, so applying this **will not damage the
 current data** — but those records lose their list entry. Either re-add the old
@@ -299,6 +337,16 @@ values as `"isActive": false`, or remap the live rows in the same pass.
 
 ## Verified
 
-Run against a scratch database end to end: 6 departments, 6 units, 9 roles,
-13 job titles, 264 reference rows, 33 users, 33 role grants — then rolled back
-to zero users and dropped.
+Run against a scratch database end to end: 7 departments, 6 units, 9 roles,
+17 positions, 264 reference rows, 99 users, 138 projects — then **rolled back to
+zero users** before the scratch database was dropped.
+
+Of those 99: 95 have a department (the CEO, the two division heads and the
+`it@` service account sit above departments), 95 a position, 96 an employment
+type and join date, and 94 a manager. The three rows absent from the Excel
+(`M2U137`, `M2U171`, `M2U178`) account for the position/type/date gaps.
+
+Applying to an **existing** database is a different result: the 33 people an
+earlier seed created as `add` rows are skipped, so only `replace` rows pick up
+the new position/type/join date/manager. Flip a row to `replace` to enrich
+someone who is already there.
