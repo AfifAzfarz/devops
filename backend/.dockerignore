@@ -1,0 +1,39 @@
+# Build context for the backend image. Without this file the whole working
+# tree — 488 MB of node_modules on a dev machine — is transferred to the Docker
+# daemon on every `docker compose build`, which is slow and makes the npm
+# registry fetch more likely to time out.
+#
+# The image installs its own dependencies (`npm ci` in the Dockerfile); nothing
+# here is needed to build it.
+
+node_modules
+npm-debug.log*
+yarn-error.log*
+
+# Build output — regenerated inside the image
+dist
+dist-seed
+*.tsbuildinfo
+
+# Local state the image never reads
+.env
+.env.*
+!.env.example
+
+# Runtime uploads (a named volume in production, not part of the image)
+uploads
+
+# NOTE: prisma/snapshot is deliberately NOT excluded. prisma/seed.ts still
+# imports restore-snapshot.ts, which reads that folder, and deploy-update.sh
+# runs seed.ts in ensure mode. It is only 11 MB.
+
+# Editor / OS noise
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+*.swp
+
+# Test and coverage output
+coverage
+.nyc_output

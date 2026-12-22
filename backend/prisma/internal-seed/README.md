@@ -15,7 +15,7 @@ internal-seed/
 ├── company.json             company identity (company.* settings)
 ├── branding/map2u-logo.png  the company logo
 ├── projects.json            138 projects from Portal2u
-└── apply-it-directory.ts    the seeder
+└── seed.ts                  the seeder
 ```
 
 ## Projects (Portal2u migration)
@@ -169,22 +169,79 @@ byte-identical.
 
 ## Run
 
+There are two families of commands and **they are not interchangeable**.
+
+### On the host (development, inside `backend/`)
+
+These run TypeScript directly through `tsx`, which is a **devDependency**:
+
 ```bash
-cd backend
-export DATABASE_URL="postgresql://devops:devops123@localhost:5432/devops?schema=public"
-
-npx tsx prisma/internal-seed/apply-it-directory.ts                        # dry run
-npx tsx prisma/internal-seed/apply-it-directory.ts --apply                # write
-npx tsx prisma/internal-seed/apply-it-directory.ts --rollback --apply     # undo
-
-npx tsx prisma/internal-seed/apply-it-directory.ts --phase=reference      # reference only
-npx tsx prisma/internal-seed/apply-it-directory.ts --phase=access         # permissions + grants
-npx tsx prisma/internal-seed/apply-it-directory.ts --phase=company        # company + logo only
-npx tsx prisma/internal-seed/apply-it-directory.ts --phase=projects       # Portal2u projects only
-npx tsx prisma/internal-seed/apply-it-directory.ts --phase=directory      # staff only
+npm run seed                    # dry run, everything
+npm run seed:apply              # write everything
+npm run seed:reference          # org + reference data + numbering
+npm run seed:access             # permissions + grants
+npm run seed:company            # company settings + logo
+npm run seed:projects           # 138 Portal2u projects
+npm run seed:directory          # users
 ```
 
-Dry run is the default; `--apply` is required for any write.
+### In Docker (production, or any `docker compose run`)
+
+**The `seed:*` scripts above do not work here.** The production image is built
+with `npm ci --omit=dev`, so `tsx` is not installed and the script exits 127.
+Use the `seed:built:*` family, which runs the compiled `.js`:
+
+```bash
+# dry run
+docker compose run --rm backend npm run seed:built:dry
+
+# apply everything
+docker compose run --rm backend npm run seed:built
+
+# one phase
+docker compose run --rm backend npm run seed:built:reference
+
+# or call the file directly — equivalent, and what the install script uses
+docker compose run --rm backend node dist-seed/prisma/internal-seed/seed.js --apply
+```
+
+| Host | Docker | Does |
+|---|---|---|
+| `npm run seed` | `npm run seed:built:dry` | dry run, all phases |
+| `npm run seed:apply` | `npm run seed:built` | apply all phases |
+| `npm run seed:reference` | `npm run seed:built:reference` | reference data + numbering |
+
+For any other phase in Docker, call the file:
+
+```bash
+docker compose run --rm backend node dist-seed/prisma/internal-seed/seed.js --only=access --apply
+```
+
+> **Why the split:** `seed:built` reads `dist-seed/`, which only exists after
+> `npm run seed:build` (or a Docker build). If you changed the seeder on the
+> host, run `npm run seed:build` before using the built variants locally.
+
+### Flags
+
+Dry run is the default; `--apply` (or `-y`) is required for any write.
+`--only=<phase>` (or `--phase=<phase>`) restricts to one phase.
+`--keep-counters` makes numbering adopt the file's counters instead of
+starting at 1. `--rollback` undoes a run from `rollback-plan.json`.
+
+```bash
+npx tsx prisma/internal-seed/seed.ts --only=company -y
+npx tsx prisma/internal-seed/seed.ts --rollback -y
+```
+
+### Order matters when running phases individually
+
+```
+reference  →  access  →  company  →  projects  →  directory
+```
+
+`access` needs the roles `reference` creates; `directory` needs the `employee`
+role and fails with `Role "employee" is missing` if run first. `--apply` with no
+phase runs them in this order for you.
 
 ## Write behaviour
 

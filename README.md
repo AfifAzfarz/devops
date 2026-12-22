@@ -90,3 +90,36 @@ cd frontend
 npm install
 npm run dev
 ```
+
+### Seeding — read before you run it anywhere
+
+All seed data lives in `backend/prisma/internal-seed/`, and the seeder is
+`backend/prisma/internal-seed/seed.ts`. It creates organisations, roles,
+permissions, reference data, document numbering, company branding, 138 migrated
+projects and the staff directory.
+
+**On the host** (TypeScript direct, needs `tsx`):
+
+```bash
+cd backend
+npm run seed           # dry run
+npm run seed:apply     # write
+```
+
+**In Docker** (`tsx` is not in the production image — the host commands fail
+with exit code 127):
+
+```bash
+docker compose run --rm backend npm run seed:built:dry   # dry run
+docker compose run --rm backend npm run seed:built       # write
+```
+
+> **Do not** run the seeder against a live database. It is safe to re-run
+> (it only creates and skips), but it is meant for a **fresh, empty** database.
+> For updates after `git pull`, use `bash scripts/deploy-update.sh`.
+
+Full details, the phase list, ordering rules and the rollback procedure:
+**`backend/prisma/internal-seed/README.md`**.
+
+Complete server install, including the pgvector ordering trap:
+**`docs/FRESH_INSTALL_LINUX.md`**.

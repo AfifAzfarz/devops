@@ -1,33 +1,39 @@
 /**
- * Seeds from the single consolidated `internal-seed/seed.json`.
+ * The seed for a fresh database.
  *
- * Two phases, run together by default:
+ * Reads the JSON beside this file (no single `seed.json` — the data is split):
+ *   org/              departments, units, positions, employment types, job titles, roles
+ *   reference_data/   one file per dropdown group, indexed by _index.json
+ *   numbering/        document series and their counters
+ *   company.json      company.* settings and the logo in branding/
+ *   projects.json     138 projects migrated from Portal2u
+ *   users/users.json  people: the existing directory and the IT staff list
  *
- *   schema phase  departments, units, job titles and reference data from
- *                 `seed.json`. Adds and updates only — never deletes, so any
- *                 value already in the database survives even if it has been
- *                 dropped from the list.
+ * Phases, all run by default:
+ *   reference  org, roles, reference data, numbering
+ *   access     permissions from the RBAC catalog, then grants per role
+ *   company    company.* settings plus the logo file
+ *   projects   Portal2u import — creates only, never overwrites
+ *   directory  users. `action` decides per row:
+ *                replace  the person exists: matches by email, then previous
+ *                         email, then employeeId, and updates the record
+ *                add      new person: row, notification preferences, role grants
+ *                (absent) anyone not listed is left alone
  *
- *   directory     the IT staff list. `action` decides per row:
- *                   replace  the person exists. Matched by email first; when
- *                            the email changed the match came from name-token
- *                            containment and the old address is in
- *                            `previousEmail`. Updates name, employeeId, email,
- *                            department, unit, job title.
- *                   add      new person: row, notification preference, and
- *                            the `employee` role grant.
- *                   (absent) existing users not named in the list are NOT
- *                            touched. `remain` records them only.
- *
- * Guards: dry run unless `--apply`; a row is only written when a field really
- * differs; `--rollback` undoes an applied run from `rollback-plan.json`.
+ * Guarded: dry run unless --apply; a row is only written when something really
+ * differs; --rollback undoes a run from rollback-plan.json.
  *
  * Usage:
- *   npx tsx prisma/internal-seed/apply-it-directory.ts                      # dry run
- *   npx tsx prisma/internal-seed/apply-it-directory.ts --apply              # write
- *   npx tsx prisma/internal-seed/apply-it-directory.ts --rollback --apply   # undo
- *   npx tsx prisma/internal-seed/apply-it-directory.ts --phase=reference    # reference data only
- *   npx tsx prisma/internal-seed/apply-it-directory.ts --phase=directory    # staff only
+ *   npm run seed              # dry run, everything
+ *   npm run seed:apply        # write
+ *   npm run seed:reference    # reference data + numbering only
+ *   npm run seed:access       # permissions + grants only
+ *
+ *   npx tsx prisma/internal-seed/seed.ts --phase=company --apply
+ *   npx tsx prisma/internal-seed/seed.ts --phase=projects --apply
+ *   npx tsx prisma/internal-seed/seed.ts --phase=directory --apply
+ *   npx tsx prisma/internal-seed/seed.ts --rollback --apply
+ *   npx tsx prisma/internal-seed/seed.ts --apply --keep-counters
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -36,16 +42,18 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-const APPLY = process.argv.includes("--apply");
+const APPLY = process.argv.includes("--apply") || process.argv.includes("-y");
 const ROLLBACK = process.argv.includes("--rollback");
 const PASSWORD = process.env.SEED_DEMO_PASSWORD || "ChangeMe!2026";
 const SUPERADMIN_PASSWORD = process.env.SEED_SUPERADMIN_PASSWORD || PASSWORD;
 const IT_DEPARTMENT_CODE = "IT";
 
-const phaseArg = process.argv.find((a) => a.startsWith("--phase="));
+// --phase=reference and --only=reference are the same thing; --only is shorter.
+const phaseArg = process.argv.find((a) => /^--(phase|only)=/.test(a));
 const PHASE = phaseArg ? phaseArg.split("=")[1] : "all";
-if (!["all", "reference", "access", "directory", "company", "projects"].includes(PHASE)) {
-  throw new Error(`--phase must be all, reference, access, directory, company or projects (got ${PHASE})`);
+const PHASES = ["all", "reference", "access", "directory", "company", "projects"];
+if (!PHASES.includes(PHASE)) {
+  throw new Error(`--phase/--only must be one of: ${PHASES.join(", ")} (got ${PHASE})`);
 }
 
 interface RefItem {
@@ -136,7 +144,7 @@ interface Directory {
  * Where the seed data lives.
  *
  * Two layouts must both work:
- *   source     prisma/internal-seed/apply-it-directory.ts  (tsx, JSON beside it)
+ *   source     prisma/internal-seed/seed.ts  (tsx, JSON beside it)
  *   compiled   dist-seed/prisma/internal-seed/apply-it-directory.js  (Docker)
  *
  * `tsc` emits only `.js`; the JSON is shipped by `COPY prisma ./prisma/`, so a

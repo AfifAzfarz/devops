@@ -138,7 +138,7 @@ The project uses **`prisma db push`** (there is no migrations directory), so the
 docker compose exec backend npx prisma db push
 
 # Seed organisation, RBAC, reference data, numbering, company, projects, users
-docker compose exec backend node dist-seed/prisma/internal-seed/apply-it-directory.js --apply
+docker compose exec backend node dist-seed/prisma/internal-seed/seed.js --apply
 ```
 
 > Full step-by-step for a new server: `docs/FRESH_INSTALL_LINUX.md`.

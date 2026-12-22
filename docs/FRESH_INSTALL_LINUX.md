@@ -199,7 +199,7 @@ extension, so it must exist first or the push fails with
 `type "vector" does not exist`.
 
 ```bash
-docker compose exec -T database psql -U devops -d devops \
+docker compose exec -T database psql -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" \
   -c "CREATE EXTENSION IF NOT EXISTS vector;"
 ```
 
@@ -208,6 +208,19 @@ Verify:
 ```bash
 docker compose exec -T database psql -U devops -d devops -c "\dx" | grep vector
 ```
+
+> **If you ever run `prisma db push --force-reset`, this order does not work.**
+> `--force-reset` drops the schema, which drops the extension, and then the push
+> aborts part-way through on the first `vector()` table. The reset path needs:
+>
+> ```bash
+> docker compose run --rm backend npx prisma db push --force-reset --accept-data-loss --skip-generate
+> docker compose exec -T database psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS vector;"
+> docker compose run --rm backend npx prisma db push --skip-generate --accept-data-loss
+> ```
+>
+> Two pushes, with the extension created in between. `scripts/install-fresh.sh`
+> does exactly this.
 
 > The image is `pgvector/pgvector:pg15`, so the extension is installed — this
 > only turns it on for the `devops` database. This is the step most likely to
@@ -243,10 +256,10 @@ This is the step that turns tables into a working platform.
 
 ```bash
 # Dry run first — prints every planned write, changes nothing
-docker compose run --rm backend node dist-seed/prisma/internal-seed/apply-it-directory.js
+docker compose run --rm backend node dist-seed/prisma/internal-seed/seed.js
 
 # Apply
-docker compose run --rm backend node dist-seed/prisma/internal-seed/apply-it-directory.js --apply
+docker compose run --rm backend node dist-seed/prisma/internal-seed/seed.js --apply
 ```
 
 Expected output, in order:
@@ -272,7 +285,7 @@ The seed uses these environment variables, defaulting to `ChangeMe!2026`:
 docker compose run --rm \
   -e SEED_SUPERADMIN_PASSWORD='<strong-password-for-it@>' \
   -e SEED_DEMO_PASSWORD='<shared-initial-password-for-staff>' \
-  backend node dist-seed/prisma/internal-seed/apply-it-directory.js --apply
+  backend node dist-seed/prisma/internal-seed/seed.js --apply
 ```
 
 > Run this **before** the first apply if you want custom passwords from the
