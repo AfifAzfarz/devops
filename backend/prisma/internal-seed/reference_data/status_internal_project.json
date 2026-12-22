@@ -1,0 +1,27 @@
+[
+  {
+    "value": "planning",
+    "label": "Planning",
+    "sortOrder": 1
+  },
+  {
+    "value": "in_progress",
+    "label": "In Progress",
+    "sortOrder": 2
+  },
+  {
+    "value": "on_hold",
+    "label": "On Hold",
+    "sortOrder": 3
+  },
+  {
+    "value": "completed",
+    "label": "Completed",
+    "sortOrder": 4
+  },
+  {
+    "value": "cancelled",
+    "label": "Cancelled",
+    "sortOrder": 5
+  }
+]

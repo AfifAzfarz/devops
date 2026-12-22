@@ -1,0 +1,106 @@
+[
+  {
+    "refType": "employee",
+    "prefix": "M2U",
+    "separator": "-",
+    "yearFormat": "NONE",
+    "digitPadding": 3,
+    "currentCounter": 15
+  },
+  {
+    "refType": "req",
+    "prefix": "RF",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 4,
+    "currentCounter": 9
+  },
+  {
+    "refType": "rfq",
+    "prefix": "RFQ",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 4,
+    "currentCounter": 7
+  },
+  {
+    "refType": "po",
+    "prefix": "PO",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 5,
+    "currentCounter": 7
+  },
+  {
+    "refType": "lo",
+    "prefix": "LO",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 5,
+    "currentCounter": 1
+  },
+  {
+    "refType": "dp",
+    "prefix": "DP",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 4,
+    "currentCounter": 1
+  },
+  {
+    "refType": "grn",
+    "prefix": "GRN",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 5,
+    "currentCounter": 3
+  },
+  {
+    "refType": "pay",
+    "prefix": "PAY",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 5,
+    "currentCounter": 3
+  },
+  {
+    "refType": "asset",
+    "prefix": "ASSET",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 5,
+    "currentCounter": 1
+  },
+  {
+    "refType": "ticket",
+    "prefix": "M2UTKT",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 4,
+    "currentCounter": 4
+  },
+  {
+    "refType": "ticket_external",
+    "prefix": "EXT",
+    "separator": "-",
+    "yearFormat": "NONE",
+    "digitPadding": 4,
+    "currentCounter": 1
+  },
+  {
+    "refType": "hiring_request",
+    "prefix": "RFP",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 4,
+    "currentCounter": 2
+  },
+  {
+    "refType": "hiring_application",
+    "prefix": "HIR",
+    "separator": "-",
+    "yearFormat": "YYYY",
+    "digitPadding": 4,
+    "currentCounter": 1
+  }
+]

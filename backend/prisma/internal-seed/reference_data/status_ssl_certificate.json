@@ -1,0 +1,27 @@
+[
+  {
+    "value": "pending",
+    "label": "Pending",
+    "sortOrder": 1
+  },
+  {
+    "value": "valid",
+    "label": "Valid",
+    "sortOrder": 2
+  },
+  {
+    "value": "renewing",
+    "label": "Renewing",
+    "sortOrder": 3
+  },
+  {
+    "value": "expired",
+    "label": "Expired",
+    "sortOrder": 4
+  },
+  {
+    "value": "revoked",
+    "label": "Revoked",
+    "sortOrder": 5
+  }
+]

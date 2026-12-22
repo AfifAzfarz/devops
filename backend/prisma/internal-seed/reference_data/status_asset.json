@@ -1,0 +1,27 @@
+[
+  {
+    "value": "active",
+    "label": "Active",
+    "sortOrder": 1
+  },
+  {
+    "value": "inactive",
+    "label": "Inactive",
+    "sortOrder": 2
+  },
+  {
+    "value": "maintenance",
+    "label": "Under Maintenance",
+    "sortOrder": 3
+  },
+  {
+    "value": "disposed",
+    "label": "Disposed",
+    "sortOrder": 4
+  },
+  {
+    "value": "decommissioned",
+    "label": "Decommissioned",
+    "sortOrder": 5
+  }
+]

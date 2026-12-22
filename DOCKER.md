@@ -40,7 +40,7 @@ docker compose up --build
 docker compose exec backend npx prisma db push
 
 # Seed the database with initial data
-docker compose exec backend npm run db:seed:built
+docker compose exec backend node dist-seed/prisma/internal-seed/apply-it-directory.js --apply
 ```
 
 ### 5. Access the application
@@ -87,13 +87,10 @@ docker compose exec database psql -U devops -d devops
 
 # Reset database (WARNING: destroys all data)
 docker compose exec backend npx prisma db push --force-reset
-docker compose exec backend npm run db:seed:built
+docker compose exec backend node dist-seed/prisma/internal-seed/apply-it-directory.js --apply
 
-# Re-seed database
-docker compose exec backend npm run db:seed:built
-
-# Add the named test accounts without wiping existing data (idempotent)
-docker compose exec backend npm run db:seed:users:built
+# Re-seed (additive; never deletes)
+docker compose exec backend node dist-seed/prisma/internal-seed/apply-it-directory.js --apply
 ```
 
 ### Backend Operations

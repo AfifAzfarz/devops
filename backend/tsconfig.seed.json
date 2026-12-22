@@ -12,5 +12,11 @@
     "declarationMap": false,
     "noEmitOnError": false
   },
-  "include": ["prisma/seed.ts", "prisma/add-test-users.ts", "prisma/restore-snapshot.ts"]
+  "include": [
+    // Kept only because scripts/deploy-update.sh runs its ensure mode.
+    "prisma/seed.ts",
+    "prisma/restore-snapshot.ts",
+    // The seeder.
+    "prisma/internal-seed/apply-it-directory.ts"
+  ]
 }

@@ -1,0 +1,22 @@
+[
+  {
+    "value": "primary",
+    "label": "Primary",
+    "sortOrder": 1
+  },
+  {
+    "value": "redirect",
+    "label": "Redirect",
+    "sortOrder": 2
+  },
+  {
+    "value": "alias",
+    "label": "Alias",
+    "sortOrder": 3
+  },
+  {
+    "value": "subdomain",
+    "label": "Subdomain",
+    "sortOrder": 4
+  }
+]

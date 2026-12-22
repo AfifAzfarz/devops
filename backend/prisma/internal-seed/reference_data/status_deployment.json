@@ -1,0 +1,27 @@
+[
+  {
+    "value": "pending",
+    "label": "Pending",
+    "sortOrder": 1
+  },
+  {
+    "value": "in_progress",
+    "label": "In Progress",
+    "sortOrder": 2
+  },
+  {
+    "value": "completed",
+    "label": "Completed",
+    "sortOrder": 3
+  },
+  {
+    "value": "failed",
+    "label": "Failed",
+    "sortOrder": 4
+  },
+  {
+    "value": "rolled_back",
+    "label": "Rolled Back",
+    "sortOrder": 5
+  }
+]

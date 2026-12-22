@@ -1,0 +1,22 @@
+[
+  {
+    "value": "development",
+    "label": "Development",
+    "sortOrder": 1
+  },
+  {
+    "value": "testing",
+    "label": "Testing",
+    "sortOrder": 2
+  },
+  {
+    "value": "staging",
+    "label": "Staging",
+    "sortOrder": 3
+  },
+  {
+    "value": "production",
+    "label": "Production",
+    "sortOrder": 4
+  }
+]

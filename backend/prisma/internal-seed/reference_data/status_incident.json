@@ -1,0 +1,32 @@
+[
+  {
+    "value": "open",
+    "label": "Open",
+    "sortOrder": 1
+  },
+  {
+    "value": "investigating",
+    "label": "Investigating",
+    "sortOrder": 2
+  },
+  {
+    "value": "identified",
+    "label": "Identified",
+    "sortOrder": 3
+  },
+  {
+    "value": "monitoring",
+    "label": "Monitoring",
+    "sortOrder": 4
+  },
+  {
+    "value": "resolved",
+    "label": "Resolved",
+    "sortOrder": 5
+  },
+  {
+    "value": "closed",
+    "label": "Closed",
+    "sortOrder": 6
+  }
+]

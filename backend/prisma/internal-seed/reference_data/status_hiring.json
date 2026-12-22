@@ -1,0 +1,47 @@
+[
+  {
+    "value": "draft",
+    "label": "Draft",
+    "sortOrder": 1
+  },
+  {
+    "value": "submitted",
+    "label": "Submitted",
+    "sortOrder": 2
+  },
+  {
+    "value": "under_review",
+    "label": "Under review",
+    "sortOrder": 3
+  },
+  {
+    "value": "approved",
+    "label": "Approved",
+    "sortOrder": 4
+  },
+  {
+    "value": "rejected",
+    "label": "Rejected",
+    "sortOrder": 5
+  },
+  {
+    "value": "preparing",
+    "label": "Preparing",
+    "sortOrder": 6
+  },
+  {
+    "value": "published",
+    "label": "Published",
+    "sortOrder": 7
+  },
+  {
+    "value": "closed",
+    "label": "Closed",
+    "sortOrder": 8
+  },
+  {
+    "value": "cancelled",
+    "label": "Cancelled",
+    "sortOrder": 9
+  }
+]

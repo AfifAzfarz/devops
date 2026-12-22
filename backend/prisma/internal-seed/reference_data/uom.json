@@ -1,0 +1,57 @@
+[
+  {
+    "value": "Unit",
+    "label": "Unit",
+    "sortOrder": 1
+  },
+  {
+    "value": "Set",
+    "label": "Set",
+    "sortOrder": 2
+  },
+  {
+    "value": "Box",
+    "label": "Box",
+    "sortOrder": 3
+  },
+  {
+    "value": "Piece",
+    "label": "Piece",
+    "sortOrder": 4
+  },
+  {
+    "value": "Lot",
+    "label": "Lot",
+    "sortOrder": 5
+  },
+  {
+    "value": "Month",
+    "label": "Month",
+    "sortOrder": 6
+  },
+  {
+    "value": "Year",
+    "label": "Year",
+    "sortOrder": 7
+  },
+  {
+    "value": "License",
+    "label": "License",
+    "sortOrder": 8
+  },
+  {
+    "value": "Kg",
+    "label": "Kilogram",
+    "sortOrder": 9
+  },
+  {
+    "value": "Meter",
+    "label": "Meter",
+    "sortOrder": 10
+  },
+  {
+    "value": "Pack",
+    "label": "Pack",
+    "sortOrder": 11
+  }
+]

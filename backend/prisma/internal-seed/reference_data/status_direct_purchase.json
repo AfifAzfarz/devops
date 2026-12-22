@@ -1,0 +1,27 @@
+[
+  {
+    "value": "draft",
+    "label": "Draft",
+    "sortOrder": 1
+  },
+  {
+    "value": "submitted",
+    "label": "Submitted",
+    "sortOrder": 2
+  },
+  {
+    "value": "approved",
+    "label": "Approved",
+    "sortOrder": 3
+  },
+  {
+    "value": "completed",
+    "label": "Completed",
+    "sortOrder": 4
+  },
+  {
+    "value": "rejected",
+    "label": "Rejected",
+    "sortOrder": 5
+  }
+]

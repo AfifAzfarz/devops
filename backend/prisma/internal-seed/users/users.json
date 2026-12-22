@@ -1,0 +1,1091 @@
+{
+  "$comment": "People only. Organisation, roles and reference data live in ../org/. `existing` is the live users table as read 2026-12-22; `directory` is the IT list supplied on 2026-12-22 where action=replace updates a person and action=add creates one. Real staff data — internal use only.",
+  "version": 1,
+  "generatedAt": "2026-12-22T02:37:52.526Z",
+  "existing": {
+    "note": "Live users table as read 2026-12-22. People the directory replaces are still listed here so the pre-change state is recorded.",
+    "count": 16,
+    "users": [
+      {
+        "id": 1,
+        "employeeId": "M2U999",
+        "name": "IT Administrator",
+        "email": "it@map2u.com.my",
+        "department": "IT",
+        "unit": null,
+        "position": "Department Manager",
+        "employmentType": "Permanent",
+        "managerEmployeeId": null,
+        "joinDate": "2018-01-02",
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "super-admin"
+        ]
+      }
+    ]
+  },
+  "directory": {
+    "department": "IT",
+    "counts": {
+      "total": 45,
+      "replace": 11,
+      "add": 34,
+      "remain": 5
+    },
+    "generatedEmails": [
+      {
+        "employeeId": "M2U227",
+        "email": "aniq.irfan@map2u.com.my",
+        "reason": "source row had no email — generated, verify"
+      },
+      {
+        "employeeId": "M2U181",
+        "email": "jamaliah@map2u.com.my",
+        "reason": "source row had no email — generated, verify"
+      },
+      {
+        "employeeId": "M2U137",
+        "email": "adidah@map2u.com.my",
+        "reason": "source row had no email — generated, verify"
+      },
+      {
+        "employeeId": "M2U183",
+        "email": "azim@map2u.com.my",
+        "reason": "source row had no email — generated, verify"
+      },
+      {
+        "employeeId": "M2U147",
+        "email": "nurul.ain@map2u.com.my",
+        "reason": "source row had no email — generated, verify"
+      },
+      {
+        "employeeId": "M2U230",
+        "email": "imran@map2u.com.my",
+        "reason": "source row had no email — generated, verify"
+      }
+    ],
+    "users": [
+      {
+        "employeeId": "M2U999",
+        "name": "IT Administrator",
+        "email": "it@map2u.com.my",
+        "department": "IT",
+        "unit": null,
+        "jobTitle": "Manager",
+        "position": null,
+        "employmentType": "Permanent",
+        "managerEmployeeId": null,
+        "joinDate": "2018-01-02",
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "super-admin"
+        ],
+        "action": "add",
+        "note": "System account, not part of the Portal2u paste — the platform owner."
+      },
+      {
+        "employeeId": "M2U167",
+        "name": "Muhammad Afif Azfar bin Mohd Zulkifar",
+        "email": "afif@map2u.com.my",
+        "department": "IT",
+        "unit": null,
+        "jobTitle": "Manager",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "department-head"
+        ],
+        "action": "replace",
+        "previousEmail": "azfar@map2u.com.my",
+        "userId": 38
+      },
+      {
+        "employeeId": "M2U186",
+        "name": "Abi Fathullah bin Abdullah",
+        "email": "abi.fathullah@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U037",
+        "name": "Nur Anis Azwa binti Saharudin",
+        "email": "anisazwa@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "previousEmail": "anissazwa@map2u.com.my",
+        "userId": 43
+      },
+      {
+        "employeeId": "M2U018",
+        "name": "Ahmad Arsyad bin Mohd Asri",
+        "email": "arsyad@map2u.com.my",
+        "department": "IT",
+        "unit": "UIUX",
+        "jobTitle": "UIUX",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U035",
+        "name": "Che Mohd Amin Khalili Che Zulkifli",
+        "email": "amin@map2u.com.my",
+        "department": "IT",
+        "unit": "DEVOPS",
+        "jobTitle": "DevOP",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "userId": 33
+      },
+      {
+        "employeeId": "M2U204",
+        "name": "Izzlee bin Muhamad Lujaini",
+        "email": "izzlee@map2u.com.my",
+        "department": "IT",
+        "unit": null,
+        "jobTitle": "Business Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "userId": 36
+      },
+      {
+        "employeeId": "M2U019",
+        "name": "Mohamad Ameer Naqwal bin Mohd Yusoff",
+        "email": "naqwal@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "userId": 40
+      },
+      {
+        "employeeId": "M2U006",
+        "name": "Nurazalina binti Abd Samat",
+        "email": "aza@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "userId": 44
+      },
+      {
+        "employeeId": "M2U166",
+        "name": "Muhammad Fakhrul Irfan bin Mohd Samso",
+        "email": "fakhrul@map2u.com.my",
+        "department": "IT",
+        "unit": "DEVOPS",
+        "jobTitle": "DevOP",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "previousEmail": "fakhrul.irfan@map2u.com.my",
+        "userId": 34
+      },
+      {
+        "employeeId": "M2U017",
+        "name": "Muhammad Idlan Zikri bin Abdul Radzif",
+        "email": "idlan@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "userId": 41
+      },
+      {
+        "employeeId": "M2U033",
+        "name": "Ahmad Munzir bin Mohamad",
+        "email": "munzir@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U100",
+        "name": "Muhammad Shahrull Luqman bin Asri",
+        "email": "shahrull.luqman@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U101",
+        "name": "Muhammad Firdaus bin Mohd Razib@Mohd Razi",
+        "email": "firdaus.razib@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U171",
+        "name": "Muhammad Yasir bin Azman",
+        "email": "yasir.azman@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U178",
+        "name": "Muhammad Irfan bin Tajul Arifin",
+        "email": "irfan.tajularifin@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U193",
+        "name": "Natasha binti Muhammad Rozeli",
+        "email": "natasha@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U201",
+        "name": "Nur Adlina Syahirah binti Mustafa",
+        "email": "adlina.syahirah@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U208",
+        "name": "Abdul Rahman bin Abdul Ghaffar",
+        "email": "abdul.rahman@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U217",
+        "name": "Nur Najihah binti Nor Hisham",
+        "email": "nur.najihah@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U226",
+        "name": "Humairah binti Ramli",
+        "email": "humairah@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U232",
+        "name": "Muhammad Harith bin Zulkifli",
+        "email": "harith@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "userId": 42
+      },
+      {
+        "employeeId": "M2U233",
+        "name": "Wan Muhamad Luqman bin Wan Roselan",
+        "email": "m.luqman@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U234",
+        "name": "Muhammad Syafiq bin Ab Samad",
+        "email": "syafiq@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U236",
+        "name": "Abdul Mutakabbir bin Anuar",
+        "email": "mutakabbir@map2u.com.my",
+        "department": "IT",
+        "unit": "APPS",
+        "jobTitle": "Application Developer",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U077",
+        "name": "Faiqah Ayuni Abdul Aziz",
+        "email": "faiqah@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "userId": 45
+      },
+      {
+        "employeeId": "M2U080",
+        "name": "Noor Shilawati binti Mohd Sidek",
+        "email": "shila@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U133",
+        "name": "Faridah binti Othman",
+        "email": "faridah@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U139",
+        "name": "Azrul Norfaiz bin Abd Wahab",
+        "email": "azrul@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U172",
+        "name": "Imtinan binti Mohd Zulkhairi",
+        "email": "imtinan@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U175",
+        "name": "Muhammad Danish Haikal bin Halmi",
+        "email": "danish@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U176",
+        "name": "Hilman Hakim Ahmad Sabri",
+        "email": "hilmanhakim@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U200",
+        "name": "Nur Nadia Syakirah binti Mohd Sauki",
+        "email": "nadia.syakirah@map2u.com.my",
+        "department": "IT",
+        "unit": "SA",
+        "jobTitle": "System Analyst",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U105",
+        "name": "Ahmad Siraj Munir bin Zulkifli",
+        "email": "munir@map2u.com.my",
+        "department": "IT",
+        "unit": "UIUX",
+        "jobTitle": "UIUX",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U179",
+        "name": "Nurul Hazwani binti Abd Mubin",
+        "email": "hazwani.mubin@map2u.com.my",
+        "department": "IT",
+        "unit": "UIUX",
+        "jobTitle": "UIUX",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U090",
+        "name": "Muhammad Shabri bin Sha'ari",
+        "email": "mshabri@map2u.com.my",
+        "department": "IT",
+        "unit": "DEVOPS",
+        "jobTitle": "DevOP",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U016",
+        "name": "Muhammad Zulhelmi bin Zainal",
+        "email": "helmi@map2u.com.my",
+        "department": "IT",
+        "unit": "DEVOPS",
+        "jobTitle": "DevOP",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U045",
+        "name": "Mohamad Aiman Mu'izz bin Md Riduan",
+        "email": "aimanmuiz@map2u.com.my",
+        "department": "IT",
+        "unit": "DEVOPS",
+        "jobTitle": "DevOP",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": false,
+        "roles": [
+          "employee"
+        ],
+        "action": "replace",
+        "previousEmail": "aiman@map2u.com.my",
+        "userId": 37
+      },
+      {
+        "employeeId": "M2U159",
+        "name": "Muhammad Adib bin Zamri",
+        "email": "adib@map2u.com.my",
+        "department": "IT",
+        "unit": "DEVOPS",
+        "jobTitle": "DevOP",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U227",
+        "name": "Muhamad Aniq Irfan bin Mohd Zulkifar",
+        "email": "aniq.irfan@map2u.com.my",
+        "emailGenerated": true,
+        "department": "IT",
+        "unit": "DI",
+        "jobTitle": "Digital Innovation",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U181",
+        "name": "Norjamaliah binti Hussin",
+        "email": "jamaliah@map2u.com.my",
+        "emailGenerated": true,
+        "department": "IT",
+        "unit": "DI",
+        "jobTitle": "Digital Innovation",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U137",
+        "name": "Nuradidah binti Mat Sagap",
+        "email": "adidah@map2u.com.my",
+        "emailGenerated": true,
+        "department": "IT",
+        "unit": "DI",
+        "jobTitle": "Digital Innovation",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U183",
+        "name": "Megat Mohammad Azim bin Azaman",
+        "email": "azim@map2u.com.my",
+        "emailGenerated": true,
+        "department": "IT",
+        "unit": "DI",
+        "jobTitle": "Digital Innovation",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U147",
+        "name": "Nurul Ain binti Ab Wahab",
+        "email": "nurul.ain@map2u.com.my",
+        "emailGenerated": true,
+        "department": "IT",
+        "unit": "DI",
+        "jobTitle": "Digital Innovation",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      },
+      {
+        "employeeId": "M2U230",
+        "name": "Muhammad Imran bin Mazlan",
+        "email": "imran@map2u.com.my",
+        "emailGenerated": true,
+        "department": "IT",
+        "unit": "DI",
+        "jobTitle": "Digital Innovation",
+        "position": null,
+        "employmentType": null,
+        "managerEmployeeId": null,
+        "joinDate": null,
+        "isActive": true,
+        "mustChangePassword": true,
+        "roles": [
+          "employee"
+        ],
+        "action": "add"
+      }
+    ],
+    "remain": [
+      {
+        "employeeId": "EMP-001",
+        "email": "it@map2u.com.my",
+        "name": "IT Administrator",
+        "note": "exists in the database, not in the supplied list — left untouched"
+      },
+      {
+        "employeeId": "EMP-002",
+        "email": "hr@map2u.com.my",
+        "name": "Suraya Hanim",
+        "note": "exists in the database, not in the supplied list — left untouched"
+      },
+      {
+        "employeeId": "EMP-005",
+        "email": "zakaria@map2u.com.my",
+        "name": "Zakaria Mat Rani",
+        "note": "exists in the database, not in the supplied list — left untouched"
+      },
+      {
+        "employeeId": "EMP-105",
+        "email": "wafiy@map2u.com.my",
+        "name": "Wafiy",
+        "note": "exists in the database, not in the supplied list — left untouched"
+      },
+      {
+        "employeeId": "EMP-014",
+        "email": "account@map2u.com.my",
+        "name": "Syafira",
+        "note": "exists in the database, not in the supplied list — left untouched"
+      }
+    ],
+    "note": "The IT directory supplies names and emails only. Roles are assigned here: afif@ is the single super-admin; everyone else starts as employee and is promoted in Access Control."
+  },
+  "drift": {
+    "removedInUse": [
+      {
+        "group": "division",
+        "value": "DMA",
+        "label": "Data Management & Analytics",
+        "liveRows": 2
+      },
+      {
+        "group": "division",
+        "value": "ADMIN",
+        "label": "Administration",
+        "liveRows": 1
+      },
+      {
+        "group": "project_priority",
+        "value": "medium",
+        "label": "Medium",
+        "liveRows": 1
+      },
+      {
+        "group": "project_priority",
+        "value": "high",
+        "label": "High",
+        "liveRows": 2
+      },
+      {
+        "group": "project_priority",
+        "value": "urgent",
+        "label": "Urgent",
+        "liveRows": 1
+      }
+    ],
+    "removedUnused": [
+      {
+        "group": "project_priority",
+        "value": "low",
+        "label": "Low",
+        "liveRows": 0
+      },
+      {
+        "group": "project_priority",
+        "value": "critical",
+        "label": "Critical",
+        "liveRows": 0
+      }
+    ],
+    "added": [
+      {
+        "group": "division",
+        "value": "DID",
+        "label": "Data Intelligence"
+      },
+      {
+        "group": "division",
+        "value": "CC",
+        "label": "Corporate Communications"
+      },
+      {
+        "group": "budget_type",
+        "value": "rnd",
+        "label": "Research & Development"
+      },
+      {
+        "group": "timesheet_category",
+        "value": "travel",
+        "label": "Travel"
+      },
+      {
+        "group": "job_grade",
+        "value": "G6",
+        "label": "Grade 6"
+      },
+      {
+        "group": "job_grade",
+        "value": "G7",
+        "label": "Grade 7"
+      },
+      {
+        "group": "job_grade",
+        "value": "G8",
+        "label": "Grade 8"
+      },
+      {
+        "group": "job_grade",
+        "value": "G9",
+        "label": "Grade 9"
+      },
+      {
+        "group": "job_grade",
+        "value": "G10",
+        "label": "Grade 10"
+      },
+      {
+        "group": "status_project",
+        "value": "maintenance",
+        "label": "Maintenance"
+      },
+      {
+        "group": "project_priority",
+        "value": "simple",
+        "label": "Simple"
+      },
+      {
+        "group": "project_priority",
+        "value": "intermediate",
+        "label": "Intermediate"
+      },
+      {
+        "group": "project_priority",
+        "value": "advanced",
+        "label": "Advanced"
+      }
+    ],
+    "renamed": [
+      {
+        "group": "division",
+        "value": "HR",
+        "from": "Human Resources",
+        "to": "HR, Training & Admin"
+      },
+      {
+        "group": "status_application",
+        "value": "under_review",
+        "from": "Under review",
+        "to": "Under Review"
+      },
+      {
+        "group": "cloud_provider",
+        "value": "aws",
+        "from": "AWS",
+        "to": "Amazon Web Services (AWS)"
+      },
+      {
+        "group": "cloud_provider",
+        "value": "azure",
+        "from": "Azure",
+        "to": "Microsoft Azure"
+      }
+    ],
+    "summary": {
+      "removedInUse": 5,
+      "removedUnused": 2,
+      "added": 13,
+      "renamed": 4
+    },
+    "structural": {
+      "orphanedDepartments": [],
+      "uncoveredDivisions": [
+        "DI",
+        "CC"
+      ],
+      "note": "orphanedDepartments are department codes with no row in the edited division list. uncoveredDivisions are division values with no department. Both break the division<->department agreement the platform relies on."
+    }
+  }
+}

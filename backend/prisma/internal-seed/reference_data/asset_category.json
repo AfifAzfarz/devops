@@ -1,0 +1,27 @@
+[
+  {
+    "value": "furniture",
+    "label": "Furniture",
+    "sortOrder": 1
+  },
+  {
+    "value": "it_equipment",
+    "label": "IT Equipment",
+    "sortOrder": 2
+  },
+  {
+    "value": "vehicle",
+    "label": "Vehicle",
+    "sortOrder": 3
+  },
+  {
+    "value": "machinery",
+    "label": "Machinery",
+    "sortOrder": 4
+  },
+  {
+    "value": "other",
+    "label": "Other",
+    "sortOrder": 5
+  }
+]

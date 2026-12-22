@@ -1,0 +1,32 @@
+[
+  {
+    "value": "active",
+    "label": "Active",
+    "sortOrder": 1
+  },
+  {
+    "value": "healthy",
+    "label": "Healthy",
+    "sortOrder": 2
+  },
+  {
+    "value": "warning",
+    "label": "Warning",
+    "sortOrder": 3
+  },
+  {
+    "value": "critical",
+    "label": "Critical",
+    "sortOrder": 4
+  },
+  {
+    "value": "offline",
+    "label": "Offline",
+    "sortOrder": 5
+  },
+  {
+    "value": "maintenance",
+    "label": "Maintenance",
+    "sortOrder": 6
+  }
+]

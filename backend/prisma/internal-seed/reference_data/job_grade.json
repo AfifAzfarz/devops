@@ -1,0 +1,82 @@
+[
+  {
+    "value": "G1",
+    "label": "Grade 1",
+    "sortOrder": 1,
+    "metadata": {
+      "numericRank": 1
+    }
+  },
+  {
+    "value": "G2",
+    "label": "Grade 2",
+    "sortOrder": 2,
+    "metadata": {
+      "numericRank": 2
+    }
+  },
+  {
+    "value": "G3",
+    "label": "Grade 3",
+    "sortOrder": 3,
+    "metadata": {
+      "numericRank": 3
+    }
+  },
+  {
+    "value": "G4",
+    "label": "Grade 4",
+    "sortOrder": 4,
+    "metadata": {
+      "numericRank": 4
+    }
+  },
+  {
+    "value": "G5",
+    "label": "Grade 5",
+    "sortOrder": 5,
+    "metadata": {
+      "numericRank": 5
+    }
+  },
+  {
+    "value": "G6",
+    "label": "Grade 6",
+    "sortOrder": 6,
+    "metadata": {
+      "numericRank": 6
+    }
+  },
+  {
+    "value": "G7",
+    "label": "Grade 7",
+    "sortOrder": 7,
+    "metadata": {
+      "numericRank": 7
+    }
+  },
+  {
+    "value": "G8",
+    "label": "Grade 8",
+    "sortOrder": 8,
+    "metadata": {
+      "numericRank": 8
+    }
+  },
+  {
+    "value": "G9",
+    "label": "Grade 9",
+    "sortOrder": 9,
+    "metadata": {
+      "numericRank": 9
+    }
+  },
+  {
+    "value": "G10",
+    "label": "Grade 10",
+    "sortOrder": 10,
+    "metadata": {
+      "numericRank": 10
+    }
+  }
+]

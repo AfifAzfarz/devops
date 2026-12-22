@@ -1,0 +1,42 @@
+[
+  {
+    "value": "aws",
+    "label": "Amazon Web Services (AWS)",
+    "sortOrder": 1
+  },
+  {
+    "value": "gcp",
+    "label": "Google Cloud",
+    "sortOrder": 2
+  },
+  {
+    "value": "azure",
+    "label": "Microsoft Azure",
+    "sortOrder": 3
+  },
+  {
+    "value": "digitalocean",
+    "label": "DigitalOcean",
+    "sortOrder": 4
+  },
+  {
+    "value": "linode",
+    "label": "Linode",
+    "sortOrder": 5
+  },
+  {
+    "value": "vultr",
+    "label": "Vultr",
+    "sortOrder": 6
+  },
+  {
+    "value": "on-premise",
+    "label": "On-Premise",
+    "sortOrder": 7
+  },
+  {
+    "value": "other",
+    "label": "Other",
+    "sortOrder": 8
+  }
+]

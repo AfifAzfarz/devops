@@ -1,0 +1,32 @@
+[
+  {
+    "value": "documentation",
+    "label": "Documentation",
+    "sortOrder": 1
+  },
+  {
+    "value": "runbook",
+    "label": "Runbook",
+    "sortOrder": 2
+  },
+  {
+    "value": "architecture",
+    "label": "Architecture",
+    "sortOrder": 3
+  },
+  {
+    "value": "api",
+    "label": "API Spec",
+    "sortOrder": 4
+  },
+  {
+    "value": "meeting_notes",
+    "label": "Meeting Notes",
+    "sortOrder": 5
+  },
+  {
+    "value": "other",
+    "label": "Other",
+    "sortOrder": 6
+  }
+]

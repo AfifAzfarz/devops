@@ -1,0 +1,27 @@
+[
+  {
+    "value": "submitted",
+    "label": "Submitted",
+    "sortOrder": 1
+  },
+  {
+    "value": "under_review",
+    "label": "Under Review",
+    "sortOrder": 2
+  },
+  {
+    "value": "shortlisted",
+    "label": "Shortlisted",
+    "sortOrder": 3
+  },
+  {
+    "value": "rejected",
+    "label": "Rejected",
+    "sortOrder": 4
+  },
+  {
+    "value": "hired",
+    "label": "Hired",
+    "sortOrder": 5
+  }
+]

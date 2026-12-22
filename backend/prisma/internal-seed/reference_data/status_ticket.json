@@ -1,0 +1,32 @@
+[
+  {
+    "value": "open",
+    "label": "Open",
+    "sortOrder": 1
+  },
+  {
+    "value": "in_progress",
+    "label": "In Progress",
+    "sortOrder": 2
+  },
+  {
+    "value": "awaiting_response",
+    "label": "Awaiting Response",
+    "sortOrder": 3
+  },
+  {
+    "value": "resolved",
+    "label": "Resolved",
+    "sortOrder": 4
+  },
+  {
+    "value": "closed",
+    "label": "Closed",
+    "sortOrder": 5
+  },
+  {
+    "value": "reopened",
+    "label": "Reopened",
+    "sortOrder": 6
+  }
+]

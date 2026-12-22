@@ -177,8 +177,9 @@ PO / DP → Payments (multiple partial payments; method-specific details)
   `prisma/restore-snapshot.ts`).
 - Production update after `git pull`: `bash scripts/deploy-update.sh`.
   That builds images, runs `prisma db push` before the new API starts, and
-  upserts new grants. Never run the snapshot seed (`db:seed:built`) on a live
-  database — it clears every table. Seed is only for a brand-new database.
+  upserts new grants. Never run the snapshot seeder (`prisma/seed.ts`) on a live
+  database — it clears every table. Seeding is only for a brand-new database;
+  local seed work lives in `backend/prisma/internal-seed/`.
 - Local dev DB override:
   `DATABASE_URL="postgresql://devops:devops123@localhost:5432/devops?schema=public"`.
   Docker images are built, not volume-mounted: rebuilding is required after

@@ -1,0 +1,17 @@
+[
+  {
+    "value": "simple",
+    "label": "Simple",
+    "sortOrder": 1
+  },
+  {
+    "value": "intermediate",
+    "label": "Intermediate",
+    "sortOrder": 2
+  },
+  {
+    "value": "advanced",
+    "label": "Advanced",
+    "sortOrder": 3
+  }
+]

@@ -62,4 +62,4 @@ if [[ "$healthy" != "1" ]]; then
 fi
 
 echo "Update complete. Live data was not reseeded."
-echo "If login still fails, the schema push above did not apply — do not run db:seed:built."
+echo "If login still fails, the schema push above did not apply — do not run prisma/seed.ts."

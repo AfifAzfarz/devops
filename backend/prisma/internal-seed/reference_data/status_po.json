@@ -1,0 +1,42 @@
+[
+  {
+    "value": "draft",
+    "label": "Draft",
+    "sortOrder": 1
+  },
+  {
+    "value": "submitted",
+    "label": "Submitted",
+    "sortOrder": 2
+  },
+  {
+    "value": "approved",
+    "label": "Approved",
+    "sortOrder": 3
+  },
+  {
+    "value": "dispatched",
+    "label": "Dispatched",
+    "sortOrder": 4
+  },
+  {
+    "value": "partially_received",
+    "label": "Partially Received",
+    "sortOrder": 5
+  },
+  {
+    "value": "fully_received",
+    "label": "Fully Received",
+    "sortOrder": 6
+  },
+  {
+    "value": "completed",
+    "label": "Completed",
+    "sortOrder": 7
+  },
+  {
+    "value": "cancelled",
+    "label": "Cancelled",
+    "sortOrder": 8
+  }
+]

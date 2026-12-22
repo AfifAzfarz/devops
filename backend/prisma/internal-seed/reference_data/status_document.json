@@ -1,0 +1,22 @@
+[
+  {
+    "value": "draft",
+    "label": "Draft",
+    "sortOrder": 1
+  },
+  {
+    "value": "review",
+    "label": "Review",
+    "sortOrder": 2
+  },
+  {
+    "value": "published",
+    "label": "Published",
+    "sortOrder": 3
+  },
+  {
+    "value": "archived",
+    "label": "Archived",
+    "sortOrder": 4
+  }
+]

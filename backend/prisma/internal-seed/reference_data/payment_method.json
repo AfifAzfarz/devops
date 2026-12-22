@@ -1,0 +1,22 @@
+[
+  {
+    "value": "bank_transfer",
+    "label": "Bank Transfer",
+    "sortOrder": 1
+  },
+  {
+    "value": "cheque",
+    "label": "Cheque",
+    "sortOrder": 2
+  },
+  {
+    "value": "cash",
+    "label": "Cash",
+    "sortOrder": 3
+  },
+  {
+    "value": "online",
+    "label": "Online Payment",
+    "sortOrder": 4
+  }
+]

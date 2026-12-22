@@ -1,0 +1,58 @@
+[
+  {
+    "name": "Chief",
+    "gradeLevel": 8
+  },
+  {
+    "name": "Deputy Chief",
+    "gradeLevel": 7
+  },
+  {
+    "name": "Department Manager",
+    "gradeLevel": null
+  },
+  {
+    "name": "Project Manager",
+    "gradeLevel": null
+  },
+  {
+    "name": "Team Lead",
+    "gradeLevel": null
+  },
+  {
+    "name": "Assistant Team Lead",
+    "gradeLevel": null
+  },
+  {
+    "name": "Senior Executive",
+    "gradeLevel": 4
+  },
+  {
+    "name": "Junior Executive",
+    "gradeLevel": 3
+  },
+  {
+    "name": "Protege",
+    "gradeLevel": 2
+  },
+  {
+    "name": "Intern",
+    "gradeLevel": 1
+  },
+  {
+    "name": "Assistant Manager",
+    "gradeLevel": null
+  },
+  {
+    "name": "Manager",
+    "gradeLevel": null
+  },
+  {
+    "name": "Senior Manager",
+    "gradeLevel": null
+  },
+  {
+    "name": "General Manager",
+    "gradeLevel": null
+  }
+]

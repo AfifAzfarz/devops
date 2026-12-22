@@ -1,0 +1,32 @@
+[
+  {
+    "value": "MYR",
+    "label": "Malaysian Ringgit (MYR)",
+    "sortOrder": 1
+  },
+  {
+    "value": "USD",
+    "label": "US Dollar (USD)",
+    "sortOrder": 2
+  },
+  {
+    "value": "EUR",
+    "label": "Euro (EUR)",
+    "sortOrder": 3
+  },
+  {
+    "value": "GBP",
+    "label": "British Pound (GBP)",
+    "sortOrder": 4
+  },
+  {
+    "value": "SGD",
+    "label": "Singapore Dollar (SGD)",
+    "sortOrder": 5
+  },
+  {
+    "value": "JPY",
+    "label": "Japanese Yen (JPY)",
+    "sortOrder": 6
+  }
+]

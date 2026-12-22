@@ -1,0 +1,22 @@
+[
+  {
+    "value": "devops",
+    "label": "DevOps",
+    "sortOrder": 1
+  },
+  {
+    "value": "support",
+    "label": "Support",
+    "sortOrder": 2
+  },
+  {
+    "value": "project",
+    "label": "Project",
+    "sortOrder": 3
+  },
+  {
+    "value": "ops",
+    "label": "Operations",
+    "sortOrder": 4
+  }
+]

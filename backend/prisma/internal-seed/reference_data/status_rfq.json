@@ -1,0 +1,32 @@
+[
+  {
+    "value": "draft",
+    "label": "Draft",
+    "sortOrder": 1
+  },
+  {
+    "value": "sent",
+    "label": "Sent",
+    "sortOrder": 2
+  },
+  {
+    "value": "receiving",
+    "label": "Receiving",
+    "sortOrder": 3
+  },
+  {
+    "value": "evaluating",
+    "label": "Evaluating",
+    "sortOrder": 4
+  },
+  {
+    "value": "awarded",
+    "label": "Awarded",
+    "sortOrder": 5
+  },
+  {
+    "value": "cancelled",
+    "label": "Cancelled",
+    "sortOrder": 6
+  }
+]

@@ -1,0 +1,47 @@
+[
+  {
+    "value": "server",
+    "label": "Server",
+    "sortOrder": 1
+  },
+  {
+    "value": "database",
+    "label": "Database",
+    "sortOrder": 2
+  },
+  {
+    "value": "load-balancer",
+    "label": "Load Balancer",
+    "sortOrder": 3
+  },
+  {
+    "value": "cache",
+    "label": "Cache",
+    "sortOrder": 4
+  },
+  {
+    "value": "queue",
+    "label": "Queue",
+    "sortOrder": 5
+  },
+  {
+    "value": "storage",
+    "label": "Storage",
+    "sortOrder": 6
+  },
+  {
+    "value": "network",
+    "label": "Network",
+    "sortOrder": 7
+  },
+  {
+    "value": "container",
+    "label": "Container",
+    "sortOrder": 8
+  },
+  {
+    "value": "kubernetes",
+    "label": "Kubernetes",
+    "sortOrder": 9
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "value": "running",
+    "label": "Running",
+    "sortOrder": 1
+  },
+  {
+    "value": "active",
+    "label": "Active",
+    "sortOrder": 2
+  },
+  {
+    "value": "inactive",
+    "label": "Inactive",
+    "sortOrder": 3
+  },
+  {
+    "value": "maintenance",
+    "label": "Maintenance",
+    "sortOrder": 4
+  },
+  {
+    "value": "error",
+    "label": "Error",
+    "sortOrder": 5
+  },
+  {
+    "value": "unknown",
+    "label": "Unknown",
+    "sortOrder": 6
+  }
+]

@@ -1,0 +1,27 @@
+[
+  {
+    "value": "planning",
+    "label": "Planning",
+    "sortOrder": 1
+  },
+  {
+    "value": "active",
+    "label": "Active",
+    "sortOrder": 2
+  },
+  {
+    "value": "inactive",
+    "label": "Inactive",
+    "sortOrder": 3
+  },
+  {
+    "value": "maintenance",
+    "label": "Maintenance",
+    "sortOrder": 4
+  },
+  {
+    "value": "archived",
+    "label": "Archived",
+    "sortOrder": 5
+  }
+]

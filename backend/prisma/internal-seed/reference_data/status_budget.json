@@ -1,0 +1,42 @@
+[
+  {
+    "value": "draft",
+    "label": "Draft",
+    "sortOrder": 1
+  },
+  {
+    "value": "submitted",
+    "label": "Submitted",
+    "sortOrder": 2
+  },
+  {
+    "value": "amendment_requested",
+    "label": "Amendment Requested",
+    "sortOrder": 3
+  },
+  {
+    "value": "approved",
+    "label": "Approved",
+    "sortOrder": 4
+  },
+  {
+    "value": "rejected",
+    "label": "Rejected",
+    "sortOrder": 5
+  },
+  {
+    "value": "active",
+    "label": "Active",
+    "sortOrder": 6
+  },
+  {
+    "value": "closed",
+    "label": "Closed",
+    "sortOrder": 7
+  },
+  {
+    "value": "request",
+    "label": "Request",
+    "sortOrder": 8
+  }
+]

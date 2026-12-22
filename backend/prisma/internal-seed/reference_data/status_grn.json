@@ -1,0 +1,27 @@
+[
+  {
+    "value": "pending",
+    "label": "Pending",
+    "sortOrder": 1
+  },
+  {
+    "value": "inspected",
+    "label": "Inspected",
+    "sortOrder": 2
+  },
+  {
+    "value": "accepted",
+    "label": "Accepted",
+    "sortOrder": 3
+  },
+  {
+    "value": "rejected",
+    "label": "Rejected",
+    "sortOrder": 4
+  },
+  {
+    "value": "partial",
+    "label": "Partial",
+    "sortOrder": 5
+  }
+]

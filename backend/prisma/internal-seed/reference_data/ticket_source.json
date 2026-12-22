@@ -1,0 +1,32 @@
+[
+  {
+    "value": "web",
+    "label": "Web",
+    "sortOrder": 1
+  },
+  {
+    "value": "email",
+    "label": "Email",
+    "sortOrder": 2
+  },
+  {
+    "value": "phone",
+    "label": "Phone",
+    "sortOrder": 3
+  },
+  {
+    "value": "chat",
+    "label": "Chat",
+    "sortOrder": 4
+  },
+  {
+    "value": "walk-in",
+    "label": "Walk-in",
+    "sortOrder": 5
+  },
+  {
+    "value": "portal",
+    "label": "Portal",
+    "sortOrder": 6
+  }
+]

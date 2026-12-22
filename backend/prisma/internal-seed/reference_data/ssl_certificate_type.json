@@ -1,0 +1,22 @@
+[
+  {
+    "value": "letsencrypt",
+    "label": "Let's Encrypt",
+    "sortOrder": 1
+  },
+  {
+    "value": "self-signed",
+    "label": "Self-signed",
+    "sortOrder": 2
+  },
+  {
+    "value": "commercial",
+    "label": "Commercial",
+    "sortOrder": 3
+  },
+  {
+    "value": "internal",
+    "label": "Internal",
+    "sortOrder": 4
+  }
+]

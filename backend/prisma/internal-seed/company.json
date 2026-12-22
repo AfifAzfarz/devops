@@ -1,0 +1,20 @@
+{
+  "$comment": "Company identity used by printable documents (PO, RFQ, receipt, GRN) and the public portal. Read from the live settings table 2026-12-22. `logoFile` names the image in branding/ that is copied into uploads/branding/ — the logo setting itself is a fixed route (/api/branding/logo), not a path.",
+  "version": 1,
+  "generatedAt": "2026-12-22T02:42:35.986Z",
+  "settings": {
+    "company.address": "PT9951,\nJalan BBN 1/3k,\nBandar Baru Nilai,\n71800 Nilai, Negeri Sembilan",
+    "company.email": "admin@map2u.com.my",
+    "company.logoUrl": "/api/branding/logo",
+    "company.name": "MAP2U SDN BHD",
+    "company.phone": "",
+    "company.registrationNo": "",
+    "company.taxId": "",
+    "company.website": "https://www.map2u.com.my"
+  },
+  "logo": {
+    "file": "map2u-logo.png",
+    "sourceName": "1794381070075-370983951.png",
+    "note": "Same image as the file the app currently serves (md5 9144e60281191c7b807bd9be4a89a827). The route picks the newest file in uploads/branding/, so the seeder writes it with a timestamped name to ensure it wins."
+  }
+}

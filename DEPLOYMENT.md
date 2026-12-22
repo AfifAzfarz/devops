@@ -137,9 +137,11 @@ The project uses **`prisma db push`** (there is no migrations directory), so the
 # Create/sync the schema (81 models)
 docker compose exec backend npx prisma db push
 
-# Seed roles, permissions, and default users
-docker compose exec backend npm run db:seed:built
+# Seed organisation, RBAC, reference data, numbering, company, projects, users
+docker compose exec backend node dist-seed/prisma/internal-seed/apply-it-directory.js --apply
 ```
+
+> Full step-by-step for a new server: `docs/FRESH_INSTALL_LINUX.md`.
 
 ### Default seeded accounts
 
@@ -176,7 +178,7 @@ Then open `https://your-domain.com` in a browser and log in with the admin accou
 
 ## 8. Redeploying After Code Changes
 
-Do **not** run `npm run db:seed:built` on an update. That command clears every table and restores the snapshot. Use the update script instead. It builds the new images, applies `prisma db push` to the live database *before* the new API starts, upserts any new permissions or reference rows, and never reseeds.
+Do **not** run the seeder on an update. Use the update script instead. It builds the new images, applies `prisma db push` to the live database *before* the new API starts, upserts any new permissions or reference rows, and never reseeds.
 
 ```bash
 git pull

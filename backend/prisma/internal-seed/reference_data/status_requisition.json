@@ -1,0 +1,37 @@
+[
+  {
+    "value": "draft",
+    "label": "Draft",
+    "sortOrder": 1
+  },
+  {
+    "value": "submitted",
+    "label": "Submitted",
+    "sortOrder": 2
+  },
+  {
+    "value": "under_review",
+    "label": "Under Review",
+    "sortOrder": 3
+  },
+  {
+    "value": "approved",
+    "label": "Approved",
+    "sortOrder": 4
+  },
+  {
+    "value": "rejected",
+    "label": "Rejected",
+    "sortOrder": 5
+  },
+  {
+    "value": "in_procurement",
+    "label": "In Procurement",
+    "sortOrder": 6
+  },
+  {
+    "value": "completed",
+    "label": "Completed",
+    "sortOrder": 7
+  }
+]

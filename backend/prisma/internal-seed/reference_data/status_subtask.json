@@ -1,0 +1,17 @@
+[
+  {
+    "value": "open",
+    "label": "Open",
+    "sortOrder": 1
+  },
+  {
+    "value": "in_progress",
+    "label": "In Progress",
+    "sortOrder": 2
+  },
+  {
+    "value": "done",
+    "label": "Done",
+    "sortOrder": 3
+  }
+]

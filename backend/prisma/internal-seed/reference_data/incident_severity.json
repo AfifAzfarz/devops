@@ -1,0 +1,22 @@
+[
+  {
+    "value": "low",
+    "label": "Low",
+    "sortOrder": 1
+  },
+  {
+    "value": "medium",
+    "label": "Medium",
+    "sortOrder": 2
+  },
+  {
+    "value": "high",
+    "label": "High",
+    "sortOrder": 3
+  },
+  {
+    "value": "critical",
+    "label": "Critical",
+    "sortOrder": 4
+  }
+]

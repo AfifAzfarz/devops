@@ -1,0 +1,37 @@
+[
+  {
+    "value": "project",
+    "label": "Project",
+    "sortOrder": 1
+  },
+  {
+    "value": "department",
+    "label": "Department",
+    "sortOrder": 2
+  },
+  {
+    "value": "event",
+    "label": "Event",
+    "sortOrder": 3
+  },
+  {
+    "value": "programme",
+    "label": "Programme",
+    "sortOrder": 4
+  },
+  {
+    "value": "overhead",
+    "label": "Overhead",
+    "sortOrder": 5
+  },
+  {
+    "value": "rnd",
+    "label": "Research & Development",
+    "sortOrder": 6
+  },
+  {
+    "value": "capital",
+    "label": "Capital",
+    "sortOrder": 7
+  }
+]

@@ -1,0 +1,52 @@
+[
+  {
+    "value": "Hardware",
+    "label": "Hardware",
+    "sortOrder": 1
+  },
+  {
+    "value": "Software",
+    "label": "Software",
+    "sortOrder": 2
+  },
+  {
+    "value": "Maintenance",
+    "label": "Maintenance",
+    "sortOrder": 3
+  },
+  {
+    "value": "Office Equipment",
+    "label": "Office Equipment",
+    "sortOrder": 4
+  },
+  {
+    "value": "Rentals",
+    "label": "Rentals",
+    "sortOrder": 5
+  },
+  {
+    "value": "Hosting",
+    "label": "Hosting",
+    "sortOrder": 6
+  },
+  {
+    "value": "Security",
+    "label": "Security",
+    "sortOrder": 7
+  },
+  {
+    "value": "Training",
+    "label": "Training",
+    "sortOrder": 8
+  },
+  {
+    "value": "Consulting",
+    "label": "Consulting",
+    "sortOrder": 9
+  },
+  {
+    "value": "Other",
+    "label": "Other",
+    "sortOrder": 10
+  }
+]

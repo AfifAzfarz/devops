@@ -1,0 +1,236 @@
+{
+  "source": "live reference_data @ 2026-12-22, with user edits",
+  "totalRows": 264,
+  "groups": [
+    {
+      "group": "division",
+      "count": 8,
+      "file": "reference_data/division.json"
+    },
+    {
+      "group": "budget_type",
+      "count": 7,
+      "file": "reference_data/budget_type.json"
+    },
+    {
+      "group": "budget_category",
+      "count": 10,
+      "file": "reference_data/budget_category.json"
+    },
+    {
+      "group": "currency",
+      "count": 6,
+      "file": "reference_data/currency.json"
+    },
+    {
+      "group": "uom",
+      "count": 11,
+      "file": "reference_data/uom.json"
+    },
+    {
+      "group": "procurement_type",
+      "count": 2,
+      "file": "reference_data/procurement_type.json"
+    },
+    {
+      "group": "urgency_level",
+      "count": 4,
+      "file": "reference_data/urgency_level.json"
+    },
+    {
+      "group": "payment_method",
+      "count": 4,
+      "file": "reference_data/payment_method.json"
+    },
+    {
+      "group": "asset_category",
+      "count": 5,
+      "file": "reference_data/asset_category.json"
+    },
+    {
+      "group": "status_budget",
+      "count": 8,
+      "file": "reference_data/status_budget.json"
+    },
+    {
+      "group": "status_requisition",
+      "count": 7,
+      "file": "reference_data/status_requisition.json"
+    },
+    {
+      "group": "status_rfq",
+      "count": 6,
+      "file": "reference_data/status_rfq.json"
+    },
+    {
+      "group": "status_po",
+      "count": 8,
+      "file": "reference_data/status_po.json"
+    },
+    {
+      "group": "status_grn",
+      "count": 5,
+      "file": "reference_data/status_grn.json"
+    },
+    {
+      "group": "status_payment",
+      "count": 5,
+      "file": "reference_data/status_payment.json"
+    },
+    {
+      "group": "status_direct_purchase",
+      "count": 5,
+      "file": "reference_data/status_direct_purchase.json"
+    },
+    {
+      "group": "status_asset",
+      "count": 5,
+      "file": "reference_data/status_asset.json"
+    },
+    {
+      "group": "timesheet_category",
+      "count": 6,
+      "file": "reference_data/timesheet_category.json"
+    },
+    {
+      "group": "job_grade",
+      "count": 10,
+      "file": "reference_data/job_grade.json"
+    },
+    {
+      "group": "status_hiring",
+      "count": 9,
+      "file": "reference_data/status_hiring.json"
+    },
+    {
+      "group": "status_application",
+      "count": 5,
+      "file": "reference_data/status_application.json"
+    },
+    {
+      "group": "status_ticket",
+      "count": 6,
+      "file": "reference_data/status_ticket.json"
+    },
+    {
+      "group": "ticket_priority",
+      "count": 4,
+      "file": "reference_data/ticket_priority.json"
+    },
+    {
+      "group": "ticket_source",
+      "count": 6,
+      "file": "reference_data/ticket_source.json"
+    },
+    {
+      "group": "status_project",
+      "count": 5,
+      "file": "reference_data/status_project.json"
+    },
+    {
+      "group": "project_priority",
+      "count": 3,
+      "file": "reference_data/project_priority.json"
+    },
+    {
+      "group": "status_subtask",
+      "count": 3,
+      "file": "reference_data/status_subtask.json"
+    },
+    {
+      "group": "status_internal_project",
+      "count": 5,
+      "file": "reference_data/status_internal_project.json"
+    },
+    {
+      "group": "status_timesheet_entry",
+      "count": 4,
+      "file": "reference_data/status_timesheet_entry.json"
+    },
+    {
+      "group": "team_type",
+      "count": 4,
+      "file": "reference_data/team_type.json"
+    },
+    {
+      "group": "environment_type",
+      "count": 4,
+      "file": "reference_data/environment_type.json"
+    },
+    {
+      "group": "cloud_provider",
+      "count": 8,
+      "file": "reference_data/cloud_provider.json"
+    },
+    {
+      "group": "infrastructure_node_type",
+      "count": 9,
+      "file": "reference_data/infrastructure_node_type.json"
+    },
+    {
+      "group": "infrastructure_status",
+      "count": 6,
+      "file": "reference_data/infrastructure_status.json"
+    },
+    {
+      "group": "status_deployment",
+      "count": 5,
+      "file": "reference_data/status_deployment.json"
+    },
+    {
+      "group": "incident_severity",
+      "count": 4,
+      "file": "reference_data/incident_severity.json"
+    },
+    {
+      "group": "status_incident",
+      "count": 6,
+      "file": "reference_data/status_incident.json"
+    },
+    {
+      "group": "service_type",
+      "count": 8,
+      "file": "reference_data/service_type.json"
+    },
+    {
+      "group": "status_service",
+      "count": 6,
+      "file": "reference_data/status_service.json"
+    },
+    {
+      "group": "domain_type",
+      "count": 4,
+      "file": "reference_data/domain_type.json"
+    },
+    {
+      "group": "status_domain",
+      "count": 4,
+      "file": "reference_data/status_domain.json"
+    },
+    {
+      "group": "ssl_certificate_type",
+      "count": 4,
+      "file": "reference_data/ssl_certificate_type.json"
+    },
+    {
+      "group": "status_ssl_certificate",
+      "count": 5,
+      "file": "reference_data/status_ssl_certificate.json"
+    },
+    {
+      "group": "document_type",
+      "count": 6,
+      "file": "reference_data/document_type.json"
+    },
+    {
+      "group": "status_document",
+      "count": 4,
+      "file": "reference_data/status_document.json"
+    },
+    {
+      "group": "credential_type",
+      "count": 5,
+      "file": "reference_data/credential_type.json"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "value": "material",
+    "label": "Material",
+    "sortOrder": 1
+  },
+  {
+    "value": "service",
+    "label": "Service",
+    "sortOrder": 2
+  }
+]

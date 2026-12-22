@@ -1,0 +1,42 @@
+[
+  {
+    "value": "web",
+    "label": "Web",
+    "sortOrder": 1
+  },
+  {
+    "value": "api",
+    "label": "API",
+    "sortOrder": 2
+  },
+  {
+    "value": "database",
+    "label": "Database",
+    "sortOrder": 3
+  },
+  {
+    "value": "cache",
+    "label": "Cache",
+    "sortOrder": 4
+  },
+  {
+    "value": "queue",
+    "label": "Queue",
+    "sortOrder": 5
+  },
+  {
+    "value": "worker",
+    "label": "Worker",
+    "sortOrder": 6
+  },
+  {
+    "value": "cron",
+    "label": "Cron",
+    "sortOrder": 7
+  },
+  {
+    "value": "other",
+    "label": "Other",
+    "sortOrder": 8
+  }
+]

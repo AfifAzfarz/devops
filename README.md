@@ -79,7 +79,8 @@ To run locally outside of docker:
 cd backend
 npm install
 npm run db:push
-npm run db:seed
+npm run seed          # dry run — prints planned writes, changes nothing
+npm run seed:apply    # apply
 npm run dev
 ```
 

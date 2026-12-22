@@ -1,0 +1,32 @@
+[
+  {
+    "code": "APPS",
+    "name": "Application Development",
+    "department": "IT"
+  },
+  {
+    "code": "SA",
+    "name": "System Analyst",
+    "department": "IT"
+  },
+  {
+    "code": "UIUX",
+    "name": "UIUX Designer",
+    "department": "IT"
+  },
+  {
+    "code": "DEVOPS",
+    "name": "DevOps Engineer",
+    "department": "IT"
+  },
+  {
+    "code": "DI",
+    "name": "Digital Innovation",
+    "department": "IT"
+  },
+  {
+    "code": "DELIVERY",
+    "name": "Project Delivery",
+    "department": "PMO"
+  }
+]

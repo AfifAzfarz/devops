@@ -7,13 +7,12 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "db:push": "prisma db push",
-    "db:seed": "node prisma/run-seed.mjs",
     "snapshot:export": "node scripts/export-snapshot.mjs",
-    "db:reset": "prisma db push --force-reset && node prisma/run-seed.mjs",
-    "db:seed:users": "node prisma/run-seed.mjs users",
-    "db:seed:built": "node dist-seed/prisma/seed.js",
-    "db:ensure:built": "node dist-seed/prisma/seed.js",
-    "db:seed:users:built": "node dist-seed/prisma/add-test-users.js",
+    "db:reset": "prisma db push --force-reset && npm run seed",
+    "seed": "tsx prisma/internal-seed/apply-it-directory.ts",
+    "seed:apply": "tsx prisma/internal-seed/apply-it-directory.ts --apply",
+    "seed:reference": "tsx prisma/internal-seed/apply-it-directory.ts --phase=reference --apply",
+    "seed:access": "tsx prisma/internal-seed/apply-it-directory.ts --phase=access --apply",
     "seed:build": "tsc -p tsconfig.seed.json",
     "migrate:portal2u": "tsx scripts/migrate-portal2u.ts"
   },
@@ -43,7 +42,7 @@
     "zod": "^3.23.0"
   },
   "prisma": {
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx prisma/internal-seed/apply-it-directory.ts"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

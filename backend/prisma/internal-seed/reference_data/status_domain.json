@@ -1,0 +1,22 @@
+[
+  {
+    "value": "active",
+    "label": "Active",
+    "sortOrder": 1
+  },
+  {
+    "value": "pending",
+    "label": "Pending",
+    "sortOrder": 2
+  },
+  {
+    "value": "expired",
+    "label": "Expired",
+    "sortOrder": 3
+  },
+  {
+    "value": "suspended",
+    "label": "Suspended",
+    "sortOrder": 4
+  }
+]

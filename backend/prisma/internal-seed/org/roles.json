@@ -1,0 +1,74 @@
+[
+  {
+    "name": "super-admin",
+    "description": "Unrestricted access. Exactly one holder at any time.",
+    "isSystem": true,
+    "isAssignable": false,
+    "level": 100,
+    "color": "#dc2626"
+  },
+  {
+    "name": "hr-manager",
+    "description": "Owns the employee directory, reporting structure and teams.",
+    "isSystem": false,
+    "isAssignable": true,
+    "level": 70,
+    "color": "#7c3aed"
+  },
+  {
+    "name": "department-head",
+    "description": "Runs one department: sees its people, approves their time, owns its records.",
+    "isSystem": false,
+    "isAssignable": true,
+    "level": 65,
+    "color": "#0d9488"
+  },
+  {
+    "name": "project-manager-officer",
+    "description": "Owns project intake, records, teams and delivery tracking.",
+    "isSystem": false,
+    "isAssignable": true,
+    "level": 60,
+    "color": "#0ea5e9"
+  },
+  {
+    "name": "devops-team-lead",
+    "description": "Leads a DevOps team; approves deliveries and changes for that team.",
+    "isSystem": false,
+    "isAssignable": true,
+    "level": 55,
+    "color": "#f59e0b"
+  },
+  {
+    "name": "devops-assistant-team-lead",
+    "description": "Deputy DevOps lead; approves when the team lead is unavailable.",
+    "isSystem": false,
+    "isAssignable": true,
+    "level": 50,
+    "color": "#eab308"
+  },
+  {
+    "name": "devops-engineer",
+    "description": "Operates infrastructure and deployments within their team.",
+    "isSystem": false,
+    "isAssignable": true,
+    "level": 40,
+    "color": "#22c55e"
+  },
+  {
+    "name": "finance",
+    "description": "Owns budget, procurement approvals and payment processing.",
+    "isSystem": false,
+    "isAssignable": true,
+    "level": 45,
+    "color": "#06b6d4"
+  },
+  {
+    "name": "employee",
+    "description": "Baseline access for every staff member.",
+    "isSystem": false,
+    "isAssignable": true,
+    "level": 10,
+    "color": "#64748b"
+  }
+]

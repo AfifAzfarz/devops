@@ -1,0 +1,918 @@
+{
+  "source": "live PostgreSQL reference_data, read 2026-12-22",
+  "totalRows": 258,
+  "groupCount": 46,
+  "crossChecked": {
+    "prisma/seed.ts": "matches live exactly — 46 groups, 258 rows, 0 drift",
+    "prisma/snapshot/data.json": "43 groups, 239 rows — missing job_grade, status_hiring, status_application",
+    "scripts/seed-reference.ts": "18 groups — stale: OPS division, DMA mislabelled, timesheet_category missing 'meeting'"
+  },
+  "measurement": "valuesInUse counts rows in each group's designated column(s), not a cross-column text scan",
+  "groups": [
+    {
+      "group": "division",
+      "file": "reference_data/division.json",
+      "count": 8,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — stored as a join key or raw column (see storedIn)"
+      },
+      "storedIn": [
+        "budget_items.division",
+        "departments.code",
+        "hiring_requests.division",
+        "requisition_forms.division"
+      ],
+      "valuesInUse": {
+        "IT": 10,
+        "DMA": 2,
+        "ADMIN": 1,
+        "BD": 1,
+        "DI": 1,
+        "FIN": 1,
+        "HR": 1,
+        "PMO": 1
+      },
+      "unusedValues": 0,
+      "routeValidator": null,
+      "rejectedValues": []
+    },
+    {
+      "group": "budget_type",
+      "file": "reference_data/budget_type.json",
+      "count": 6,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "budget_items.budget_type"
+      ],
+      "valuesInUse": {
+        "department": 2
+      },
+      "unusedValues": 5,
+      "routeValidator": "budget routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "budget_category",
+      "file": "reference_data/budget_category.json",
+      "count": 10,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — stored as a join key or raw column (see storedIn)"
+      },
+      "storedIn": [
+        "budget_items.category",
+        "budget_line_items.category",
+        "vendors.category"
+      ],
+      "valuesInUse": {
+        "Hardware": 2,
+        "Training": 2,
+        "Software": 2
+      },
+      "unusedValues": 7,
+      "routeValidator": null,
+      "rejectedValues": []
+    },
+    {
+      "group": "currency",
+      "file": "reference_data/currency.json",
+      "count": 6,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — stored as a join key or raw column (see storedIn)"
+      },
+      "storedIn": [
+        "budget_items.currency",
+        "costing_sheets.currency",
+        "hiring_requests.salary_currency",
+        "internal_projects.currency",
+        "payments.currency",
+        "purchase_orders.currency",
+        "quotations.currency"
+      ],
+      "valuesInUse": {
+        "MYR": 19
+      },
+      "unusedValues": 5,
+      "routeValidator": null,
+      "rejectedValues": []
+    },
+    {
+      "group": "uom",
+      "file": "reference_data/uom.json",
+      "count": 11,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — stored as a join key or raw column (see storedIn)"
+      },
+      "storedIn": [
+        "purchase_order_items.uom",
+        "quotation_items.uom",
+        "requisition_items.uom",
+        "rfq_items.uom"
+      ],
+      "valuesInUse": {
+        "Unit": 41,
+        "Lot": 6
+      },
+      "unusedValues": 9,
+      "routeValidator": null,
+      "rejectedValues": []
+    },
+    {
+      "group": "procurement_type",
+      "file": "reference_data/procurement_type.json",
+      "count": 2,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "request_for_quotations.type",
+        "requisition_forms.procurement_type"
+      ],
+      "valuesInUse": {
+        "material": 15
+      },
+      "unusedValues": 1,
+      "routeValidator": "requisition.routes.ts",
+      "rejectedValues": []
+    },
+    {
+      "group": "urgency_level",
+      "file": "reference_data/urgency_level.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "requisition_forms.urgency_level"
+      ],
+      "valuesInUse": {
+        "normal": 9
+      },
+      "unusedValues": 3,
+      "routeValidator": "requisition.routes.ts",
+      "rejectedValues": []
+    },
+    {
+      "group": "payment_method",
+      "file": "reference_data/payment_method.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — stored as a join key or raw column (see storedIn)"
+      },
+      "storedIn": [
+        "payments.payment_method"
+      ],
+      "valuesInUse": {
+        "bank_transfer": 2
+      },
+      "unusedValues": 3,
+      "routeValidator": "payment routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "asset_category",
+      "file": "reference_data/asset_category.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — stored as a join key or raw column (see storedIn)"
+      },
+      "storedIn": [],
+      "valuesInUse": null,
+      "unusedValues": 5,
+      "routeValidator": "asset routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_budget",
+      "file": "reference_data/status_budget.json",
+      "count": 8,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "budget_items.status"
+      ],
+      "valuesInUse": {
+        "approved": 2
+      },
+      "unusedValues": 7,
+      "routeValidator": "budget routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_requisition",
+      "file": "reference_data/status_requisition.json",
+      "count": 7,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "requisition_forms.status"
+      ],
+      "valuesInUse": {
+        "in_procurement": 5,
+        "approved": 3,
+        "draft": 1
+      },
+      "unusedValues": 4,
+      "routeValidator": "requisition.routes.ts",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_rfq",
+      "file": "reference_data/status_rfq.json",
+      "count": 6,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "request_for_quotations.status",
+        "rfq_invitations.status"
+      ],
+      "valuesInUse": {
+        "draft": 3,
+        "awarded": 2,
+        "sent": 2,
+        "cancelled": 1
+      },
+      "unusedValues": 2,
+      "routeValidator": "rfq routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_po",
+      "file": "reference_data/status_po.json",
+      "count": 8,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "purchase_orders.status"
+      ],
+      "valuesInUse": {
+        "approved": 3,
+        "fully_received": 2,
+        "cancelled": 1
+      },
+      "unusedValues": 5,
+      "routeValidator": "purchaseOrder routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_grn",
+      "file": "reference_data/status_grn.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "goods_receipts.status"
+      ],
+      "valuesInUse": {
+        "accepted": 1,
+        "inspected": 1
+      },
+      "unusedValues": 3,
+      "routeValidator": "goodsReceipt routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_payment",
+      "file": "reference_data/status_payment.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "payments.status"
+      ],
+      "valuesInUse": {
+        "paid": 2
+      },
+      "unusedValues": 4,
+      "routeValidator": "payment routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_direct_purchase",
+      "file": "reference_data/status_direct_purchase.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [],
+      "valuesInUse": null,
+      "unusedValues": 5,
+      "routeValidator": "directPurchase routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_asset",
+      "file": "reference_data/status_asset.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [],
+      "valuesInUse": null,
+      "unusedValues": 5,
+      "routeValidator": "asset routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "timesheet_category",
+      "file": "reference_data/timesheet_category.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — stored as a join key or raw column (see storedIn)"
+      },
+      "storedIn": [
+        "time_entries.category_value",
+        "timesheet_approval_rules.category_value"
+      ],
+      "valuesInUse": {
+        "project": 2
+      },
+      "unusedValues": 4,
+      "routeValidator": "timesheet routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "job_grade",
+      "file": "reference_data/job_grade.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "hiring_requests.grade_code"
+      ],
+      "valuesInUse": {
+        "G3": 1
+      },
+      "unusedValues": 4,
+      "routeValidator": "hiring routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_hiring",
+      "file": "reference_data/status_hiring.json",
+      "count": 9,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "hiring_requests.status"
+      ],
+      "valuesInUse": {
+        "published": 1
+      },
+      "unusedValues": 8,
+      "routeValidator": "hiring routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_application",
+      "file": "reference_data/status_application.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [],
+      "valuesInUse": null,
+      "unusedValues": 5,
+      "routeValidator": "hiring routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_ticket",
+      "file": "reference_data/status_ticket.json",
+      "count": 6,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "helpdesk_tickets.status"
+      ],
+      "valuesInUse": {
+        "closed": 3,
+        "open": 2
+      },
+      "unusedValues": 4,
+      "routeValidator": "helpdesk.routes.ts",
+      "rejectedValues": []
+    },
+    {
+      "group": "ticket_priority",
+      "file": "reference_data/ticket_priority.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "helpdesk_tickets.priority"
+      ],
+      "valuesInUse": {
+        "medium": 5
+      },
+      "unusedValues": 3,
+      "routeValidator": "helpdesk.routes.ts",
+      "rejectedValues": []
+    },
+    {
+      "group": "ticket_source",
+      "file": "reference_data/ticket_source.json",
+      "count": 6,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "helpdesk_tickets.source"
+      ],
+      "valuesInUse": {
+        "web": 3,
+        "portal": 2
+      },
+      "unusedValues": 4,
+      "routeValidator": "helpdesk.routes.ts (MISSING 'portal')",
+      "rejectedValues": [
+        "helpdesk.routes.ts z.enum omits 'portal'"
+      ]
+    },
+    {
+      "group": "status_project",
+      "file": "reference_data/status_project.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "projects.status"
+      ],
+      "valuesInUse": {
+        "active": 2,
+        "planning": 2
+      },
+      "unusedValues": 2,
+      "routeValidator": "project routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "project_priority",
+      "file": "reference_data/project_priority.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "projects.priority"
+      ],
+      "valuesInUse": {
+        "high": 2,
+        "medium": 1,
+        "urgent": 1
+      },
+      "unusedValues": 2,
+      "routeValidator": "project routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_subtask",
+      "file": "reference_data/status_subtask.json",
+      "count": 3,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "task_subtasks.status"
+      ],
+      "valuesInUse": {
+        "done": 3
+      },
+      "unusedValues": 2,
+      "routeValidator": "task routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_internal_project",
+      "file": "reference_data/status_internal_project.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "internal_projects.status"
+      ],
+      "valuesInUse": {
+        "planning": 1
+      },
+      "unusedValues": 4,
+      "routeValidator": "internalProject routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_timesheet_entry",
+      "file": "reference_data/status_timesheet_entry.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "time_entries.status"
+      ],
+      "valuesInUse": {
+        "draft": 1
+      },
+      "unusedValues": 3,
+      "routeValidator": "timesheet routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "team_type",
+      "file": "reference_data/team_type.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "teams.type"
+      ],
+      "valuesInUse": {
+        "devops": 1,
+        "project": 1,
+        "support": 1
+      },
+      "unusedValues": 1,
+      "routeValidator": "team routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "environment_type",
+      "file": "reference_data/environment_type.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "environments.type"
+      ],
+      "valuesInUse": {
+        "development": 2,
+        "production": 2,
+        "staging": 1
+      },
+      "unusedValues": 1,
+      "routeValidator": "environment.routes.ts (MISSING 'other')",
+      "rejectedValues": []
+    },
+    {
+      "group": "cloud_provider",
+      "file": "reference_data/cloud_provider.json",
+      "count": 8,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [],
+      "valuesInUse": null,
+      "unusedValues": 8,
+      "routeValidator": null,
+      "rejectedValues": []
+    },
+    {
+      "group": "infrastructure_node_type",
+      "file": "reference_data/infrastructure_node_type.json",
+      "count": 9,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "infrastructure_nodes.type"
+      ],
+      "valuesInUse": {
+        "server": 3
+      },
+      "unusedValues": 8,
+      "routeValidator": "infrastructure routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "infrastructure_status",
+      "file": "reference_data/infrastructure_status.json",
+      "count": 6,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "infrastructure_nodes.status"
+      ],
+      "valuesInUse": {
+        "healthy": 2,
+        "warning": 1
+      },
+      "unusedValues": 4,
+      "routeValidator": "infrastructure routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_deployment",
+      "file": "reference_data/status_deployment.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "deployments.status"
+      ],
+      "valuesInUse": {
+        "completed": 2
+      },
+      "unusedValues": 4,
+      "routeValidator": "deployment routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "incident_severity",
+      "file": "reference_data/incident_severity.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "incidents.severity"
+      ],
+      "valuesInUse": {
+        "medium": 1
+      },
+      "unusedValues": 3,
+      "routeValidator": "incident routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_incident",
+      "file": "reference_data/status_incident.json",
+      "count": 6,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "incidents.status"
+      ],
+      "valuesInUse": {
+        "investigating": 1
+      },
+      "unusedValues": 5,
+      "routeValidator": "incident routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "service_type",
+      "file": "reference_data/service_type.json",
+      "count": 8,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "services.type"
+      ],
+      "valuesInUse": {
+        "cache": 1,
+        "database": 1
+      },
+      "unusedValues": 6,
+      "routeValidator": "service routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_service",
+      "file": "reference_data/status_service.json",
+      "count": 6,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "services.status"
+      ],
+      "valuesInUse": {
+        "running": 2
+      },
+      "unusedValues": 5,
+      "routeValidator": "service routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "domain_type",
+      "file": "reference_data/domain_type.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "domains.type"
+      ],
+      "valuesInUse": {
+        "primary": 1
+      },
+      "unusedValues": 3,
+      "routeValidator": "domain routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_domain",
+      "file": "reference_data/status_domain.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "domains.status"
+      ],
+      "valuesInUse": {
+        "active": 1
+      },
+      "unusedValues": 3,
+      "routeValidator": "domain routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "ssl_certificate_type",
+      "file": "reference_data/ssl_certificate_type.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [],
+      "valuesInUse": null,
+      "unusedValues": 4,
+      "routeValidator": "ssl routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_ssl_certificate",
+      "file": "reference_data/status_ssl_certificate.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [],
+      "valuesInUse": null,
+      "unusedValues": 5,
+      "routeValidator": "ssl routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "document_type",
+      "file": "reference_data/document_type.json",
+      "count": 6,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "documents.type"
+      ],
+      "valuesInUse": {
+        "architecture": 1,
+        "runbook": 1
+      },
+      "unusedValues": 4,
+      "routeValidator": "document routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "status_document",
+      "file": "reference_data/status_document.json",
+      "count": 4,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [
+        "documents.status"
+      ],
+      "valuesInUse": {
+        "published": 2
+      },
+      "unusedValues": 3,
+      "routeValidator": "document routes",
+      "rejectedValues": []
+    },
+    {
+      "group": "credential_type",
+      "file": "reference_data/credential_type.json",
+      "count": 5,
+      "editable": {
+        "label": "yes",
+        "sortOrder": "yes",
+        "value": "no — not permitted by the reference-data API"
+      },
+      "storedIn": [],
+      "valuesInUse": null,
+      "unusedValues": 5,
+      "routeValidator": "credential routes",
+      "rejectedValues": []
+    }
+  ],
+  "numbering": {
+    "file": "numbering/reference_number_configs.json",
+    "count": 13,
+    "note": "currentCounter is live state, not a default. Resetting re-issues numbers."
+  },
+  "openQuestions": [
+    "budget_category: keep words or adopt spend codes (14001)? 6 rows use words; API cascade covers budget tables but NOT requisition_items.category or vendors.category.",
+    "budget_category 'Other' collides with helpdesk_categories.name 'Other' — unrelated tables, no action needed, listed for completeness.",
+    "division DMA: 'Data Management & Analytics' (live) vs 'Digital Marketing & Analytics' (stale script). Which is right?",
+    "division OPS: appears only in scripts/seed-reference.ts — add or drop?",
+    "ticket_source 'portal': 2 live helpdesk rows use it, but helpdesk.routes.ts z.enum rejects it. Fix validator or stop writing it?",
+    "status_hiring / status_application / status_budget: only exist via the seeder's ensure step today. Promote to normal definition groups?",
+    "environment_type: route enum accepts 'other', data has no such row. Add the row or remove the validator branch?"
+  ]
+}

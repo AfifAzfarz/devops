@@ -1,0 +1,42 @@
+[
+  {
+    "value": "IT",
+    "label": "Information Technology",
+    "sortOrder": 1
+  },
+  {
+    "value": "DID",
+    "label": "Data Intelligence",
+    "sortOrder": 2
+  },
+  {
+    "value": "BD",
+    "label": "Business Development",
+    "sortOrder": 3
+  },
+  {
+    "value": "DI",
+    "label": "Digital Innovation",
+    "sortOrder": 4
+  },
+  {
+    "value": "HR",
+    "label": "HR, Training & Admin",
+    "sortOrder": 5
+  },
+  {
+    "value": "FIN",
+    "label": "Finance",
+    "sortOrder": 6
+  },
+  {
+    "value": "PMO",
+    "label": "Project Management Office",
+    "sortOrder": 7
+  },
+  {
+    "value": "CC",
+    "label": "Corporate Communications",
+    "sortOrder": 8
+  }
+]
