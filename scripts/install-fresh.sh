@@ -96,7 +96,13 @@ check "role grants"                  "select count(*) from role_has_permissions"
 check "company settings"             "select count(*) from settings where key like 'company.%'" 5
 check "numbering configs"            "select count(*) from reference_number_configs" 13
 check "projects"                     "select count(*) from projects" 138
-check "users"                        "select count(*) from users" 45
+check "users"                        "select count(*) from users" 99
+# The directory is the company list (99 rows, users/users.json). 95 carry a
+# department — the CEO, the two division heads and the it@ service account sit
+# above departments. Three people are absent from the source sheet and keep
+# null position/type/join date, hence pos/emp/jd = 95/96/96.
+check "users with a department"      "select count(*) from users where department_id is not null" 95
+check "users with a report line"     "select count(*) from users where direct_manager_id is not null" 94
 
 # ── 9. Start ─────────────────────────────────────────────────────────────
 echo "==> Starting application"

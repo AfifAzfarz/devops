@@ -5,7 +5,7 @@ A centralized internal DevOps operations platform built with Node.js, Express, a
 ## Technology Stack
 
 - **Backend**: Node.js, Express, TypeScript, Prisma ORM
-- **Database**: PostgreSQL
+- **Database**: PostgreSQL 15 with pgvector
 - **Cache/Queue**: Redis
 - **Frontend**: React 18, Vite, TypeScript, Tailwind CSS, Radix UI, Zustand, React Query
 - **Real-Time**: Socket.IO
@@ -13,7 +13,9 @@ A centralized internal DevOps operations platform built with Node.js, Express, a
 
 ## Deployment
 
-For production deployment on a Linux server (Docker Compose, TLS, backups, troubleshooting), see [DEPLOYMENT.md](DEPLOYMENT.md). For general Docker usage, see [DOCKER.md](DOCKER.md).
+- **Docker usage, seeding, backups, troubleshooting**: [DOCKER.md](DOCKER.md)
+- **Fresh production install**: [scripts/install-fresh.sh](scripts/install-fresh.sh)
+- **Updating a live server after `git pull`**: [scripts/deploy-update.sh](scripts/deploy-update.sh)
 
 ## Development Environment Setup
 
@@ -26,27 +28,47 @@ For production deployment on a Linux server (Docker Compose, TLS, backups, troub
 ### Quick Start
 
 1. Clone the repository
-2. Copy environment file:
+
+2. Copy the environment file and fill in the database credentials:
+
    ```bash
    cp .env.example .env
    ```
-3. Start Docker services:
+
+   `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` are required —
+   Compose derives `DATABASE_URL` from them.
+
+3. Start the containers:
+
    ```bash
-   docker compose up -d
+   docker compose up -d --build
    ```
-4. Access the application:
-   - URL: http://localhost:8080
-   - Admin Email: admin@devops-platform.local
-   - Password: password
 
-## Default User Roles
+4. Create the schema and seed:
 
-| Role | Email | Password |
-|------|-------|----------|
-| Super Admin | admin@devops-platform.local | password |
-| DevOps Admin | devops-admin@devops-platform.local | password |
-| DevOps Engineer | engineer@devops-platform.local | password |
-| Viewer | viewer@devops-platform.local | password |
+   ```bash
+   docker compose run --rm backend npx prisma db push --skip-generate
+   docker compose run --rm backend node dist-seed/prisma/internal-seed/seed.js --apply
+   ```
+
+5. Access the application:
+
+   - Frontend: http://localhost:3000
+   - API: http://localhost:8080/api
+   - Through nginx: http://localhost
+
+### Signing in
+
+The platform has **no demo accounts**. The seeder creates one super-admin and
+the staff directory:
+
+| Account | Email | Password |
+|---------|-------|----------|
+| Super-admin | `it@map2u.com.my` | `SEED_SUPERADMIN_PASSWORD`, default `ChangeMe!2026` |
+| Everyone else | from `users/users.json` | `SEED_DEMO_PASSWORD`, default `ChangeMe!2026` |
+
+Both are forced to change the password on first login. Roles beyond `employee`
+are assigned in Access Control — `it@` is the only `super-admin`.
 
 ## Architecture & Modules
 
@@ -57,7 +79,7 @@ For production deployment on a Linux server (Docker Compose, TLS, backups, troub
 - ✅ **Operations & Deployments:** Deployment, ChangeManagement, BackupJob, DisasterRecoveryPlan.
 - ✅ **Incidents & Security:** Incident, SecurityFinding.
 - ✅ **Documentation:** Internal document storage.
-- ✅ **Helpdesk:** IT Ticketing System with Real-Time live comments (Socket.IO).
+- ✅ **Helpdesk:** IT Ticketing System with Real-Time live comments (Socket.IO), plus an anonymous external portal.
 - ✅ **Budget Management:** BudgetItem, BudgetExpenditure tracking.
 - ✅ **Requisitions:** Hardware & Software Requisition approval flows.
 
@@ -107,19 +129,24 @@ npm run seed:apply     # write
 ```
 
 **In Docker** (`tsx` is not in the production image — the host commands fail
-with exit code 127):
+with `tsx: not found`):
 
 ```bash
-docker compose run --rm backend npm run seed:built:dry   # dry run
-docker compose run --rm backend npm run seed:built       # write
+docker compose run --rm backend node dist-seed/prisma/internal-seed/seed.js          # dry run
+docker compose run --rm backend node dist-seed/prisma/internal-seed/seed.js --apply  # write
 ```
 
-> **Do not** run the seeder against a live database. It is safe to re-run
-> (it only creates and skips), but it is meant for a **fresh, empty** database.
-> For updates after `git pull`, use `bash scripts/deploy-update.sh`.
+`npm run seed:built:dry` and `npm run seed:built` are equivalent.
+
+> **The seeder is for a fresh, empty database.** It only creates and skips, so
+> re-running is safe — but it does not update rows already present, and an
+> `add` row whose email exists is skipped silently. To update a live server
+> after `git pull`, use `bash scripts/deploy-update.sh`, which does **not**
+> create new user accounts.
+
+> **`seed.ts` is compiled into the image.** `users/users.json` is read at
+> runtime, but the seeder code is not — a server on an old image runs the old
+> seeder until `docker compose up -d --build`.
 
 Full details, the phase list, ordering rules and the rollback procedure:
 **`backend/prisma/internal-seed/README.md`**.
-
-Complete server install, including the pgvector ordering trap:
-**`docs/FRESH_INSTALL_LINUX.md`**.
