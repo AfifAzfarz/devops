@@ -9,6 +9,7 @@ import { dashboardApi } from '@/api/dashboard';
 import { useAuth } from '@/hooks/useAuth';
 import { PersonalSection } from './sections/PersonalSection';
 import { ApprovalsSection } from './sections/ApprovalsSection';
+import { DevelopmentSection } from './sections/DevelopmentSection';
 import { TeamSection } from './sections/TeamSection';
 import { OrgSection } from './sections/OrgSection';
 import { AttentionSection } from './sections/AttentionSection';
@@ -94,6 +95,7 @@ export function DashboardPage() {
 
           <TabsContent value="personal" className="mt-6 space-y-8">
             <PersonalSection personal={overview.personal} />
+            {overview.development && <DevelopmentSection development={overview.development} />}
             {overview.approvals && overview.approvals.pending > 0 && (
               <ApprovalsSection approvals={overview.approvals} />
             )}
@@ -113,6 +115,7 @@ export function DashboardPage() {
       ) : (
         <div className="space-y-8">
           <PersonalSection personal={overview.personal} />
+          {overview.development && <DevelopmentSection development={overview.development} />}
           {overview.approvals && overview.approvals.pending > 0 && (
             <ApprovalsSection approvals={overview.approvals} />
           )}

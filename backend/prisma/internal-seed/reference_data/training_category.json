@@ -1,0 +1,42 @@
+[
+  {
+    "value": "technical",
+    "label": "Technical",
+    "sortOrder": 1
+  },
+  {
+    "value": "soft_skills",
+    "label": "Soft Skills",
+    "sortOrder": 2
+  },
+  {
+    "value": "leadership",
+    "label": "Leadership",
+    "sortOrder": 3
+  },
+  {
+    "value": "compliance",
+    "label": "Compliance & Regulatory",
+    "sortOrder": 4
+  },
+  {
+    "value": "safety",
+    "label": "Health & Safety",
+    "sortOrder": 5
+  },
+  {
+    "value": "certification_prep",
+    "label": "Certification Preparation",
+    "sortOrder": 6
+  },
+  {
+    "value": "professional_body",
+    "label": "Professional Body / CPD",
+    "sortOrder": 7
+  },
+  {
+    "value": "other",
+    "label": "Other",
+    "sortOrder": 99
+  }
+]

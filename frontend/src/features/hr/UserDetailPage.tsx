@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  Award,
   Briefcase,
   Building2,
   CalendarDays,
@@ -10,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GitBranch,
+  GraduationCap,
   KeyRound,
   Mail,
   ShieldCheck,
@@ -43,8 +45,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { useReferenceData } from '@/hooks/useReferenceData';
 import apiClient from '@/api/client';
 import { accessApi, type RoleSummary } from '@/api/access';
+import { developmentApi, type DevelopmentRecord } from '@/api/development';
 import { formatDate } from '@/lib/utils';
 import { UserTeamsCard } from './UserTeamsCard';
+import { TrainingList, CertificationList } from '@/components/hr/DevelopmentLists';
 
 /**
  * The digital employee record.
@@ -197,6 +201,10 @@ export function UserDetailPage() {
   const { can } = useAuth();
   const canManage = can('hr.user.manage');
   const canDelete = can('hr.user.delete');
+  // Professional development sits beside the employment record: HR confirms
+  // what the person declared, and may also enter a course on their behalf.
+  const canVerifyDevelopment = can('hr.development.verify');
+  const canManageDevelopment = can('hr.development.manage');
   // The numbering tab is gated on `procurement.settings.manage`, so an HR
   // manager who cannot open it should not be offered a link to a page whose
   // tab list will not contain the panel they were promised.
@@ -272,6 +280,15 @@ export function UserDetailPage() {
     queryKey: ['access', 'roles'],
     queryFn: () => accessApi.getRoles(),
     staleTime: 5 * 60 * 1000,
+  });
+
+  // Development is only fetched when the viewer could act on it or is HR —
+  // otherwise the request is a guaranteed 403 on every profile they open.
+  const canSeeDevelopment = canVerifyDevelopment || canManageDevelopment;
+  const { data: development, isLoading: developmentLoading } = useQuery<DevelopmentRecord>({
+    queryKey: ['development', 'user', userParam],
+    queryFn: () => developmentApi.getForUser(user?.id ?? 0),
+    enabled: !!user && canSeeDevelopment,
   });
 
   // Departments are the master list — a department row on the org chart and a
@@ -864,47 +881,63 @@ export function UserDetailPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <KeyRound className="h-4 w-4" />
-                Sign-in
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Mail className="h-3.5 w-3.5" />
-                {user.emailVerifiedAt
-                  ? `Email verified ${formatDate(user.emailVerifiedAt)}`
-                  : 'Email not verified'}
-              </div>
-              <div className="space-y-1.5">
-                <Label className='dark:text-gray-400 text-gray-500' htmlFor="password">Reset password</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="password"
-                    type="password"
-                    value={form.newPassword}
-                    onChange={(e) => setField('newPassword', e.target.value)}
-                    placeholder="Leave empty to keep the current password"
-                    disabled={!canManage}
-                  />
-                  <Button
-                    variant="outline"
-                    onClick={() => setField('newPassword', '')}
-                    disabled={!form.newPassword}
-                  >
-                    Clear
-                  </Button>
-                </div>
-                {form.newPassword && form.newPassword.length < 8 && (
-                  <p className="text-[11px] text-destructive">
-                    Passwords must be at least 8 characters.
-                  </p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+          {/* ── Professional development ─────────────────────────────────
+              The person maintains this from Digital Me; HR lands here to
+              confirm a claim or record a course on their behalf. Training gets
+              its own card because it carries the year/quarter hour breakdown;
+              certifications are a separate list with their own expiry view.
+              Only rendered for viewers who could act — the underlying request
+              is refused for anyone else. */}
+          {canSeeDevelopment && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <GraduationCap className="h-4 w-4" />
+                  Training
+                </CardTitle>
+                <p className="text-[11px] text-muted-foreground">
+                  Courses {user.name.split(' ')[0]} declared, by year. New claims arrive pending
+                  until you verify them.
+                </p>
+              </CardHeader>
+              <CardContent>
+                <TrainingList
+                  trainings={development?.trainings ?? []}
+                  scope="hr"
+                  userId={user.id}
+                  canVerify={canVerifyDevelopment}
+                  canManage={canManageDevelopment}
+                  isLoading={developmentLoading}
+                  invalidate={[['development', 'user', userParam]]}
+                />
+              </CardContent>
+            </Card>
+          )}
+
+          {canSeeDevelopment && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Award className="h-4 w-4" />
+                  Certifications
+                </CardTitle>
+                <p className="text-[11px] text-muted-foreground">
+                  Credentials {user.name.split(' ')[0]} holds, soonest expiry first.
+                </p>
+              </CardHeader>
+              <CardContent>
+                <CertificationList
+                  certifications={development?.certifications ?? []}
+                  scope="hr"
+                  userId={user.id}
+                  canVerify={canVerifyDevelopment}
+                  canManage={canManageDevelopment}
+                  isLoading={developmentLoading}
+                  invalidate={[['development', 'user', userParam]]}
+                />
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* ── Access & reporting ────────────────────────────────────────── */}
@@ -1104,6 +1137,48 @@ export function UserDetailPage() {
             canManage={can('hr.team.manage')}
             canView={can('hr.team.view')}
           />
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <KeyRound className="h-4 w-4" />
+                Sign-in
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Mail className="h-3.5 w-3.5" />
+                {user.emailVerifiedAt
+                  ? `Email verified ${formatDate(user.emailVerifiedAt)}`
+                  : 'Email not verified'}
+              </div>
+              <div className="space-y-1.5">
+                <Label className='dark:text-gray-400 text-gray-500' htmlFor="password">Reset password</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="password"
+                    type="password"
+                    value={form.newPassword}
+                    onChange={(e) => setField('newPassword', e.target.value)}
+                    placeholder="Leave empty to keep the current password"
+                    disabled={!canManage}
+                  />
+                  <Button
+                    variant="outline"
+                    onClick={() => setField('newPassword', '')}
+                    disabled={!form.newPassword}
+                  >
+                    Clear
+                  </Button>
+                </div>
+                {form.newPassword && form.newPassword.length < 8 && (
+                  <p className="text-[11px] text-destructive">
+                    Passwords must be at least 8 characters.
+                  </p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader className="pb-3">

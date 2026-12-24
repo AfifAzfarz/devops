@@ -15,8 +15,4 @@ export const profileApi = {
   updatePassword: async (data: { current_password: string; password: string; password_confirmation: string }): Promise<void> => {
     await apiClient.put('/profile/password', data);
   },
-
-  deleteAccount: async (password: string): Promise<void> => {
-    await apiClient.delete('/profile', { data: { password } });
-  },
 };

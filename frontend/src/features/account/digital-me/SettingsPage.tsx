@@ -1,26 +1,22 @@
 import { useState, useEffect } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   User,
   Bell,
   Shield,
-  Palette,
   Save,
   Loader2,
   Check,
   Monitor,
   Sun,
   Moon,
-  Server,
-  RefreshCw,
-  Link,
-  Unlink,
   Mail,
   Calendar,
-  Trash2,
-  AlertTriangle,
   Video,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  Award,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -30,11 +26,19 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Switch } from '@/components/ui/switch';
-import { FormDialog } from '@/components/ui/form-dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
-import apiClient from '@/api/client';
+import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed';
 import { profileApi } from '@/api/profile';
+import { developmentApi, type DevelopmentRecord } from '@/api/development';
+import { TrainingList, CertificationList } from '@/components/hr/DevelopmentLists';
 import { MicrosoftIntegration } from '@/components/settings/MicrosoftIntegration';
 import { playNotificationChime } from '@/shared/lib/notificationSound';
 import { useNotifications } from '@/shared/notifications/NotificationProvider';
@@ -91,13 +95,68 @@ function saveSettings(settings: SettingsData) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 }
 
+/**
+ * Password field with a reveal control.
+ *
+ * The eye controls only its own field, and is a `type="button"` so it never
+ * submits the form it sits in. `aria-pressed` carries the state for a screen
+ * reader; `tabIndex={-1}` keeps it out of the tab order ahead of the next
+ * field, matching the login page.
+ */
+function PasswordInput({
+  id,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}) {
+  const [revealed, setRevealed] = useState(false);
+
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type={revealed ? 'text' : 'password'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="pr-10"
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        onClick={() => setRevealed((v) => !v)}
+        aria-label={revealed ? 'Hide password' : 'Show password'}
+        aria-pressed={revealed}
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+      >
+        {revealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+}
+
 // ── Main Component ────────────────────────────────────────────────────────────
 export function SettingsPage() {
-  const { user, setUser, logout, can } = useAuth();
-  const navigate = useNavigate();
+  const { user, setUser, can } = useAuth();
   const { setTheme: setCurrentTheme } = useTheme();
+  const { isCollapsed: sidebarCollapsed, setCollapsed: setSidebarCollapsed } =
+    useSidebarCollapsed();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  // Professional development. Loaded with the page rather than when the tab is
+  // opened, so the tab can show how many claims are pending without a second
+  // round trip.
+  const { data: development, isLoading: developmentLoading } = useQuery<DevelopmentRecord>({
+    queryKey: ['development', 'mine'],
+    queryFn: developmentApi.getMine,
+    enabled: can('hr.development.own'),
+  });
 
   // ── Profile state ──────────────────────────────────────────────────────
   const [name, setName] = useState(user?.name || '');
@@ -105,8 +164,6 @@ export function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [deletePassword, setDeletePassword] = useState('');
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -139,18 +196,6 @@ export function SettingsPage() {
     },
   });
 
-  const deleteAccountMutation = useMutation({
-    mutationFn: profileApi.deleteAccount,
-    onSuccess: async () => {
-      toast.success('Account deleted successfully');
-      await logout();
-      navigate('/login');
-    },
-    onError: () => {
-      toast.error('Failed to delete account');
-    },
-  });
-
   const handleUpdateProfile = (e: React.FormEvent) => {
     e.preventDefault();
     updateProfileMutation.mutate({ name, email });
@@ -174,14 +219,6 @@ export function SettingsPage() {
       password: newPassword,
       password_confirmation: confirmPassword,
     });
-  };
-
-  const handleDeleteAccount = () => {
-    if (!deletePassword) {
-      toast.error('Please enter your password');
-      return;
-    }
-    deleteAccountMutation.mutate(deletePassword);
   };
 
   const userInitials = user?.name
@@ -269,11 +306,15 @@ export function SettingsPage() {
   const msQuery = new URLSearchParams(window.location.search).get('msconnect');
 
   // `?tab=security` opens that section directly; anything unrecognised falls
-  // back to the profile rather than rendering an empty panel.
+  // back to the profile rather than rendering an empty panel. Appearance was
+  // folded into General, so a link saved against the old tab is redirected
+  // there instead of landing on a panel that no longer exists.
   const [tab, setTab] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('tab');
-    const known = ['profile', 'general', 'notifications', 'appearance', 'microsoft'];
-    return requested && known.includes(requested) ? requested : 'profile';
+    const known = ['profile', 'general', 'notifications', 'training', 'certifications', 'microsoft'];
+    const normalised =
+      requested === 'appearance' ? 'general' : requested;
+    return normalised && known.includes(normalised) ? normalised : 'profile';
   });
 
   useEffect(() => {
@@ -309,20 +350,22 @@ export function SettingsPage() {
             <Bell className="h-4 w-4" />
             Notifications
           </TabsTrigger>
-          <TabsTrigger value="appearance" className="gap-2">
-            <Palette className="h-4 w-4" />
-            Appearance
-          </TabsTrigger>
+          {can('hr.development.own') && (
+            <>
+              <TabsTrigger value="training" className="gap-2">
+                <GraduationCap className="h-4 w-4" />
+                Training
+              </TabsTrigger>
+              <TabsTrigger value="certifications" className="gap-2">
+                <Award className="h-4 w-4" />
+                Certifications
+              </TabsTrigger>
+            </>
+          )}
           <TabsTrigger value="microsoft" className="gap-2">
             <Video className="h-4 w-4" />
             Microsoft Teams
           </TabsTrigger>
-          {can('admin.integration.manage') && (
-            <TabsTrigger value="npm" className="gap-2">
-              <Server className="h-4 w-4" />
-              Nginx Proxy
-            </TabsTrigger>
-          )}
         </TabsList>
 
         {/* ── Profile tab ─────────────────────────────────────────────── */}
@@ -420,31 +463,28 @@ export function SettingsPage() {
               <form onSubmit={handleUpdatePassword} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="currentPassword">Current Password</Label>
-                  <Input
+                  <PasswordInput
                     id="currentPassword"
-                    type="password"
                     value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    onChange={setCurrentPassword}
                     placeholder="Enter current password"
                   />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="newPassword">New Password</Label>
-                  <Input
+                  <PasswordInput
                     id="newPassword"
-                    type="password"
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    onChange={setNewPassword}
                     placeholder="Enter new password"
                   />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                  <Input
+                  <PasswordInput
                     id="confirmPassword"
-                    type="password"
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={setConfirmPassword}
                     placeholder="Confirm new password"
                   />
                 </div>
@@ -461,33 +501,6 @@ export function SettingsPage() {
               </form>
             </CardContent>
           </Card>
-
-          {/* Danger Zone */}
-          <Card className="border-destructive">
-            <CardHeader>
-              <CardTitle className="text-destructive">Danger Zone</CardTitle>
-              <CardDescription>
-                Irreversible actions. Please be careful.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">Delete Account</p>
-                  <p className="text-sm text-muted-foreground">
-                    Permanently delete your account and all associated data
-                  </p>
-                </div>
-                <Button
-                  variant="destructive"
-                  onClick={() => setShowDeleteDialog(true)}
-                >
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  Delete Account
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
         </TabsContent>
 
         {/* ── General Settings ──────────────────────────────────────────── */}
@@ -500,30 +513,86 @@ export function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Language</Label>
-                  <select
-                    value={settings.appearance.language}
-                    onChange={(e) => setLanguage(e.target.value)}
-                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="en">English</option>
-                    <option value="ms">Bahasa Malaysia</option>
-                    <option value="zh">中文</option>
-                  </select>
+                  <Label htmlFor="pref-language">Language</Label>
+                  {/* The app's own Select, not a native <select>: the native
+                      control ignores the design tokens and its popup is drawn
+                      by the OS, which is why this was the one field on the
+                      page that looked foreign. */}
+                  <Select value={settings.appearance.language} onValueChange={setLanguage}>
+                    <SelectTrigger id="pref-language">
+                      <SelectValue placeholder="Choose a language" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="en">English</SelectItem>
+                      <SelectItem value="ms">Bahasa Malaysia</SelectItem>
+                      <SelectItem value="zh">中文</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Timezone</Label>
-                  <select
-                    value={settings.appearance.timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="UTC">UTC</option>
-                    <option value="Asia/Kuala_Lumpur">Asia/Kuala Lumpur (GMT+8)</option>
-                    <option value="Asia/Singapore">Asia/Singapore (GMT+8)</option>
-                    <option value="Asia/Tokyo">Asia/Tokyo (GMT+9)</option>
-                  </select>
+                  <Label htmlFor="pref-timezone">Timezone</Label>
+                  <Select value={settings.appearance.timezone} onValueChange={setTimezone}>
+                    <SelectTrigger id="pref-timezone">
+                      <SelectValue placeholder="Choose a timezone" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="UTC">UTC</SelectItem>
+                      <SelectItem value="Asia/Kuala_Lumpur">Asia/Kuala Lumpur (GMT+8)</SelectItem>
+                      <SelectItem value="Asia/Singapore">Asia/Singapore (GMT+8)</SelectItem>
+                      <SelectItem value="Asia/Tokyo">Asia/Tokyo (GMT+9)</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* ── Appearance — folded in here so General is the one place that
+                 holds how the app looks and reads. ─────────────────────── */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Appearance</CardTitle>
+              <CardDescription>Customize the look and feel</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="space-y-3">
+                <Label>Theme</Label>
+                <div className="grid grid-cols-3 gap-3">
+                  {themeOptions.map(({ value, label, icon: Icon }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setTheme(value)}
+                      aria-pressed={settings.appearance.theme === value}
+                      className={cn(
+                        'flex flex-col items-center gap-2 rounded-lg border-2 p-4 transition-all hover:border-muted-foreground/30',
+                        settings.appearance.theme === value
+                          ? 'border-primary bg-primary/5 shadow-sm'
+                          : 'border-transparent hover:bg-muted/50'
+                      )}
+                    >
+                      <Icon className="h-6 w-6 text-muted-foreground" />
+                      <span className="text-sm font-medium">{label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Separator />
+              {/* Written to localStorage through the same hook `AppLayout`
+                  reads, so the sidebar folds immediately and stays folded on
+                  the next visit. The top-bar toggle writes the same value. */}
+              <div className="flex items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium">Collapse sidebar</p>
+                  <p className="text-xs text-muted-foreground">
+                    Show the navigation as a narrow icon rail
+                  </p>
+                </div>
+                <Switch
+                  checked={sidebarCollapsed}
+                  onCheckedChange={setSidebarCollapsed}
+                  aria-label="Collapse sidebar"
+                />
               </div>
             </CardContent>
           </Card>
@@ -632,44 +701,57 @@ export function SettingsPage() {
           </Card>
         </TabsContent>
 
-        {/* ── Appearance Settings ───────────────────────────────────────── */}
-        <TabsContent value="appearance" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Appearance</CardTitle>
-              <CardDescription>Customize the look and feel</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-3">
-                <Label>Theme</Label>
-                <div className="grid grid-cols-3 gap-3">
-                  {themeOptions.map(({ value, label, icon: Icon }) => (
-                    <button
-                      key={value}
-                      onClick={() => setTheme(value)}
-                      className={cn(
-                        'flex flex-col items-center gap-2 rounded-lg border-2 p-4 transition-all hover:border-muted-foreground/30',
-                        settings.appearance.theme === value
-                          ? 'border-primary bg-primary/5 shadow-sm'
-                          : 'border-transparent hover:bg-muted/50'
-                      )}
-                    >
-                      <Icon className="h-6 w-6 text-muted-foreground" />
-                      <span className="text-sm font-medium">{label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <Separator />
-              <div className="space-y-2">
-                <Label>Sidebar</Label>
-                <p className="text-xs text-muted-foreground">
-                  Sidebar can be collapsed from the main navigation
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
+        {/* ── Training ─────────────────────────────────────────────────── */}
+        {can('hr.development.own') && (
+          <TabsContent value="training" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Training</CardTitle>
+                <CardDescription>
+                  Record the courses and programmes you have attended. HR confirms each entry,
+                  after which it counts towards your approved hours.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <TrainingList
+                  trainings={development?.trainings ?? []}
+                  scope="own"
+                  userId={user?.id ?? 0}
+                  canVerify={false}
+                  canManage={false}
+                  isLoading={developmentLoading}
+                  invalidate={[['development', 'mine']]}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
+
+        {/* ── Certifications ───────────────────────────────────────────── */}
+        {can('hr.development.own') && (
+          <TabsContent value="certifications" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Certifications</CardTitle>
+                <CardDescription>
+                  The credentials you hold, with expiry dates. HR confirms each entry before it
+                  becomes part of your employee record.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <CertificationList
+                  certifications={development?.certifications ?? []}
+                  scope="own"
+                  userId={user?.id ?? 0}
+                  canVerify={false}
+                  canManage={false}
+                  isLoading={developmentLoading}
+                  invalidate={[['development', 'mine']]}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
 
         {/* ── Microsoft Teams integration ──────────────────────────────── */}
         <TabsContent value="microsoft" className="space-y-6">
@@ -684,13 +766,6 @@ export function SettingsPage() {
             </Card>
           )}
         </TabsContent>
-
-        {/* ── Nginx Proxy Manager Settings ─────────────────────────────── */}
-        {can('admin.integration.manage') && (
-          <TabsContent value="npm" className="space-y-6">
-            <NpmSettings />
-          </TabsContent>
-        )}
       </Tabs>
 
       {/* ── Save Button ──────────────────────────────────────────────────── */}
@@ -714,253 +789,6 @@ export function SettingsPage() {
           )}
         </Button>
       </div>
-
-      <FormDialog
-        open={showDeleteDialog}
-        onOpenChange={(open) => {
-          setShowDeleteDialog(open);
-          if (!open) setDeletePassword('');
-        }}
-        title="Are you absolutely sure?"
-        description="This action cannot be undone. This will permanently delete your account and remove all your data from our servers."
-        onSubmit={handleDeleteAccount}
-        submitLabel="Delete Account"
-        isSubmitting={deleteAccountMutation.isPending}
-        submitDisabled={!deletePassword}
-      >
-        <div className="flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/5 p-3">
-          <AlertTriangle className="h-4 w-4 text-destructive" />
-          <p className="text-sm text-destructive">
-            This action is irreversible. All your projects, settings, and data will be permanently deleted.
-          </p>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="deletePassword">Enter your password to confirm</Label>
-          <Input
-            id="deletePassword"
-            type="password"
-            value={deletePassword}
-            onChange={(e) => setDeletePassword(e.target.value)}
-            placeholder="Enter your password"
-          />
-        </div>
-      </FormDialog>
     </div>
-  );
-}
-
-// ── NPM Settings Component ───────────────────────────────────────────────────
-function NpmSettings() {
-  const [npmUrl, setNpmUrl] = useState('');
-  const [npmToken, setNpmToken] = useState('');
-  const [npmUserId, setNpmUserId] = useState('');
-  const [npmEnabled, setNpmEnabled] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [syncResult, setSyncResult] = useState<any>(null);
-
-  // Load existing config on mount
-  useEffect(() => {
-    const loadConfig = async () => {
-      try {
-        const res = await apiClient.get('/npm/config');
-        if (res.data?.data) {
-          const config = res.data.data;
-          setNpmUrl(config.url || '');
-          setNpmEnabled(config.enabled || false);
-          setNpmUserId(config.userId?.toString() || '');
-          // Token is masked, so we keep the input empty
-        }
-      } catch (err) {
-        // Config not found yet
-      }
-    };
-    loadConfig();
-  }, []);
-
-  const handleTestConnection = async () => {
-    setTesting(true);
-    try {
-      // Save config first if token is provided
-      if (npmToken) {
-        await apiClient.post('/npm/config', {
-          url: npmUrl,
-          apiToken: npmToken,
-          userId: parseInt(npmUserId) || 1,
-        });
-      }
-      await apiClient.post('/npm/test');
-      toast.success('Connection successful!');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Connection failed');
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      await apiClient.post('/npm/config', {
-        url: npmUrl,
-        apiToken: npmToken || undefined,
-        userId: parseInt(npmUserId) || 1,
-        enabled: npmEnabled,
-      });
-      toast.success('NPM configuration saved');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to save');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSync = async () => {
-    setSyncing(true);
-    setSyncResult(null);
-    try {
-      const res = await apiClient.post('/npm/sync');
-      setSyncResult(res.data?.data);
-      toast.success(res.data?.message || 'Sync complete');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Sync failed');
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Server className="h-5 w-5" />
-          Nginx Proxy Manager Integration
-        </CardTitle>
-        <CardDescription>
-          Connect to your Nginx Proxy Manager instance to sync SSL certificates
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Connection Status */}
-        <div className="flex items-center justify-between rounded-lg border p-4">
-          <div className="flex items-center gap-3">
-            {npmEnabled ? (
-              <Link className="h-5 w-5 text-green-500" />
-            ) : (
-              <Unlink className="h-5 w-5 text-muted-foreground" />
-            )}
-            <div>
-              <p className="font-medium">
-                {npmEnabled ? 'Connected' : 'Not Connected'}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {npmUrl || 'No URL configured'}
-              </p>
-            </div>
-          </div>
-          <Switch
-            checked={npmEnabled}
-            onCheckedChange={setNpmEnabled}
-          />
-        </div>
-
-        {/* Configuration */}
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="npm-url">NPM URL</Label>
-            <Input
-              id="npm-url"
-              value={npmUrl}
-              onChange={(e) => setNpmUrl(e.target.value)}
-              placeholder="http://192.168.1.20:81"
-            />
-            <p className="text-xs text-muted-foreground">
-              The URL of your Nginx Proxy Manager instance
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="npm-token">API Token</Label>
-            <Input
-              id="npm-token"
-              type="password"
-              value={npmToken}
-              onChange={(e) => setNpmToken(e.target.value)}
-              placeholder="Enter your API token"
-            />
-            <p className="text-xs text-muted-foreground">
-              Get this from NPM → Settings → API Tokens
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="npm-user">User ID</Label>
-            <Input
-              id="npm-user"
-              type="number"
-              value={npmUserId}
-              onChange={(e) => setNpmUserId(e.target.value)}
-              placeholder="1"
-            />
-            <p className="text-xs text-muted-foreground">
-              Your NPM user ID (found in My Account)
-            </p>
-          </div>
-        </div>
-
-        <Separator />
-
-        {/* Actions */}
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <Button
-            variant="outline"
-            onClick={handleTestConnection}
-            disabled={testing || !npmUrl}
-          >
-            {testing ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="mr-2 h-4 w-4" />
-            )}
-            Test Connection
-          </Button>
-
-          <Button
-            variant="outline"
-            onClick={handleSync}
-            disabled={syncing || !npmEnabled}
-          >
-            {syncing ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="mr-2 h-4 w-4" />
-            )}
-            Sync Certificates
-          </Button>
-
-          <Button onClick={handleSave} disabled={saving}>
-            {saving ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="mr-2 h-4 w-4" />
-            )}
-            Save Configuration
-          </Button>
-        </div>
-
-        {/* Sync Results */}
-        {syncResult && (
-          <div className="rounded-lg border bg-muted/50 p-4">
-            <p className="font-medium mb-2">Last Sync Results:</p>
-            <div className="flex gap-4 text-sm">
-              <span className="text-green-600">✓ {syncResult.imported} imported</span>
-              <span className="text-blue-600">↻ {syncResult.updated} updated</span>
-              <span className="text-muted-foreground">– {syncResult.skipped} skipped</span>
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
   );
 }

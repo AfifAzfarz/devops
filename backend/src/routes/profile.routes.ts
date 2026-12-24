@@ -20,10 +20,6 @@ const updatePasswordSchema = z.object({
   password_confirmation: z.string().min(1),
 });
 
-const deleteAccountSchema = z.object({
-  password: z.string().min(1),
-});
-
 async function getUserWithRoles(userId: number) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -182,46 +178,6 @@ router.put(
         success: true,
         data: null,
         message: "Password updated successfully",
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-// DELETE /api/profile - Delete account
-router.delete(
-  "/",
-  authenticate,
-  validate(deleteAccountSchema),
-  async (req: RequestWithUser, res: Response, next: NextFunction) => {
-    try {
-      const userId = req.user!.id;
-      const { password } = req.body;
-
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-      });
-
-      if (!user) {
-        throw new NotFoundError("User not found");
-      }
-
-      const isPasswordValid = await bcrypt.compare(password, user.password);
-      if (!isPasswordValid) {
-        throw new UnauthorizedError("Incorrect password");
-      }
-
-      await prisma.user.delete({
-        where: { id: userId },
-      });
-
-      res.clearCookie("token");
-
-      res.status(200).json({
-        success: true,
-        data: null,
-        message: "Account deleted successfully",
       });
     } catch (error) {
       next(error);

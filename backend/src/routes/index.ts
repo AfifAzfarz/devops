@@ -47,6 +47,7 @@ import costingRoutes from "./costing.routes.js";
 import procurementSummaryRoutes from "./procurementSummary.routes.js";
 import aiRoutes from "./ai.routes.js";
 import aiKbRoutes from "./aiKb.routes.js";
+import developmentRoutes from "./development.routes.js";
 
 const router = Router();
 
@@ -111,5 +112,6 @@ router.use("/references", referenceRoutes);
 // /ai/kb (mounted first so `/kb` never falls into a chat route).
 router.use("/ai/kb", aiKbRoutes);
 router.use("/ai", aiRoutes);
+router.use("/development", developmentRoutes);
 
 export default router;

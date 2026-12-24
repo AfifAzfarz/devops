@@ -1,0 +1,32 @@
+[
+  {
+    "value": "professional",
+    "label": "Professional",
+    "sortOrder": 1
+  },
+  {
+    "value": "vendor",
+    "label": "Vendor / Technology",
+    "sortOrder": 2
+  },
+  {
+    "value": "academic",
+    "label": "Academic",
+    "sortOrder": 3
+  },
+  {
+    "value": "regulatory",
+    "label": "Regulatory / License",
+    "sortOrder": 4
+  },
+  {
+    "value": "membership",
+    "label": "Professional Membership",
+    "sortOrder": 5
+  },
+  {
+    "value": "other",
+    "label": "Other",
+    "sortOrder": 99
+  }
+]

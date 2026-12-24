@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { TopNav } from './TopNav';
 import { NotificationProvider } from '@/shared/notifications/NotificationProvider';
+import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed';
 
 /**
  * Authenticated shell.
@@ -13,7 +14,9 @@ import { NotificationProvider } from '@/shared/notifications/NotificationProvide
  * the splash screen and on the login page.
  */
 export function AppLayout() {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // Persisted (Digital Me → Appearance) so the sidebar opens the way it was
+  // left, and the toggle here writes the same preference.
+  const { isCollapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
@@ -42,7 +45,7 @@ export function AppLayout() {
           <TopNav
             onMobileMenuToggle={() => setMobileMenuOpen(!mobileMenuOpen)}
             isSidebarCollapsed={sidebarCollapsed}
-            onSidebarToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+            onSidebarToggle={toggleSidebar}
           />
           <main className="flex-1 overflow-y-auto px-5 py-4 lg:px-8 lg:py-5">
             <Outlet />
