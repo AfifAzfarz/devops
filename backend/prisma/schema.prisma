@@ -347,6 +347,12 @@ model User {
   aiConversations            AiConversation[]      @relation("AiConversations")
   aiUsageLogs                AiUsageLog[]          @relation("AiUsageLogs")
   kbDocumentsUploaded        KbDocument[]          @relation("KbDocumentsUploaded")
+  // Self-declared professional development. One row per completed training
+  // course or held certification; `verifiedById` is who confirmed it.
+  trainings                  UserTraining[]        @relation("UserTrainingUser")
+  trainingsVerified          UserTraining[]        @relation("UserTrainingVerifier")
+  certifications             UserCertification[]   @relation("UserCertificationUser")
+  certificationsVerified     UserCertification[]   @relation("UserCertificationVerifier")
 
   @@index([jobTitleId])
   @@map("users")
@@ -602,6 +608,95 @@ model TeamMember {
   @@id([teamId, userId])
   @@index([userId])
   @@map("team_members")
+}
+
+// ==================== Professional development ====================
+//
+// Self-declared, HR-verifiable record of what a person has learned and what
+// they are certified in. Two tables because the two are asked about
+// differently: a training course is an event that finished on a date, while a
+// certification is a credential that expires. Both are declared by the person
+// and confirmed by HR, which is why each carries `verifiedById` rather than a
+// boolean — an audit needs to know *who* accepted the claim.
+//
+// `category` and `kind` are plain strings read from ReferenceData
+// (`training_category`, `certification_kind`), the same convention the rest of
+// the schema uses for user-editable lists.
+
+model UserTraining {
+  id              Int       @id @default(autoincrement())
+  userId          Int       @map("user_id")
+  /// Course or programme title, as the provider named it.
+  title           String
+  /// Training provider: in-house, a vendor, a university, an online platform.
+  provider        String?
+  /// ReferenceData group `training_category` — technical, soft skills, compliance…
+  category        String?
+  /// ReferenceData group `training_category`; defaults to the same "other".
+  completedAt     DateTime  @db.Date
+  /// Hours actually attended. Null when the attendee does not know.
+  hours           Decimal?  @db.Decimal(6, 2)
+  /// Certificate or completion evidence. Stored as an upload URL, so it is
+  /// served by the existing authenticated /api/upload/file route.
+  evidenceUrl     String?   @map("evidence_url")
+  evidenceName    String?   @map("evidence_name")
+  notes           String?   @db.Text
+
+  /// pending | verified | rejected — see `training.status` reference group.
+  status          String    @default("pending")
+  verifiedById    Int?      @map("verified_by_id")
+  verifiedAt      DateTime? @map("verified_at")
+  /// HR's reason when the claim is rejected.
+  reviewNote      String?   @map("review_note") @db.Text
+
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user            User      @relation("UserTrainingUser", fields: [userId], references: [id], onDelete: Cascade)
+  verifiedBy      User?     @relation("UserTrainingVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, completedAt])
+  @@index([status])
+  @@map("user_trainings")
+}
+
+model UserCertification {
+  id              Int       @id @default(autoincrement())
+  userId          Int       @map("user_id")
+  /// The credential's name, e.g. "AWS Solutions Architect – Associate".
+  name            String
+  /// Issuing body, e.g. "Amazon Web Services", "PMI", "ISC²".
+  issuer          String
+  /// ReferenceData group `certification_kind` — professional, vendor, academic…
+  kind            String?
+  /// Provider's own credential identifier, when one is printed on the cert.
+  credentialId    String?   @map("credential_id")
+  issuedAt        DateTime  @db.Date
+  /// Null means the credential does not expire — not "unknown", so it sorts
+  /// and filters as permanent.
+  expiresAt       DateTime? @db.Date
+  /// Where the issuer publishes verification, e.g. a Credly or vendor URL.
+  verifyUrl       String?   @map("verify_url")
+  evidenceUrl     String?   @map("evidence_url")
+  evidenceName    String?   @map("evidence_name")
+  notes           String?   @db.Text
+
+  /// pending | verified | rejected — same flow as user_trainings.
+  status          String    @default("pending")
+  verifiedById    Int?      @map("verified_by_id")
+  verifiedAt      DateTime? @map("verified_at")
+  reviewNote      String?   @map("review_note") @db.Text
+
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user            User      @relation("UserCertificationUser", fields: [userId], references: [id], onDelete: Cascade)
+  verifiedBy      User?     @relation("UserCertificationVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, issuedAt])
+  @@index([status])
+  @@index([expiresAt])
+  @@map("user_certifications")
 }
 
 // ==================== Unified approval ledger ====================

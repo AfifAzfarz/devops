@@ -1,6 +1,6 @@
 {
   "source": "live reference_data @ 2026-12-22, with user edits",
-  "totalRows": 264,
+  "totalRows": 278,
   "groups": [
     {
       "group": "division",
@@ -231,6 +231,16 @@
       "group": "credential_type",
       "count": 5,
       "file": "reference_data/credential_type.json"
+    },
+    {
+      "group": "training_category",
+      "count": 8,
+      "file": "reference_data/training_category.json"
+    },
+    {
+      "group": "certification_kind",
+      "count": 6,
+      "file": "reference_data/certification_kind.json"
     }
   ]
 }

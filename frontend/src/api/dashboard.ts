@@ -5,6 +5,7 @@ import { ApiResponse, DashboardStats } from '@/types';
 export interface DashboardBlocks {
   personal: boolean;
   approvals: boolean;
+  development: boolean;
   team: boolean;
   org: boolean;
 }
@@ -126,10 +127,27 @@ export interface OrgSummary {
   headcount: number;
 }
 
+export interface DevelopmentSummary {
+  /** The year the hours and training count are scoped to. */
+  year: number;
+  trainingsThisYear: number;
+  /** Hours from pending + verified entries this year. */
+  appliedHours: number;
+  /** Hours HR has verified this year. */
+  approvedHours: number;
+  certifications: number;
+  /** Valid credentials whose expiry is within 90 days. */
+  expiringSoon: number;
+  expired: number;
+  /** Claims of either kind still awaiting HR. */
+  pending: number;
+}
+
 export interface DashboardOverview {
   visible: DashboardBlocks;
   personal: PersonalSummary;
   approvals: ApprovalsSummary | null;
+  development: DevelopmentSummary | null;
   team: TeamSummary | null;
   org: OrgSummary | null;
   attention: DashboardAttentionItem[];

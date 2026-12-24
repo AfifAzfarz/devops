@@ -206,6 +206,72 @@ export async function personalBlock(userId: number) {
   };
 }
 
+// ── Development ─────────────────────────────────────────────────────────────
+
+/**
+ * The viewer's own training and certification picture.
+ *
+ * Deliberately four small numbers rather than a chart: the question this
+ * answers is "am I on track this year", and a person attends a handful of
+ * courses — a graph would add decoration to what is a lookup. The year/quarter
+ * chart lives on Digital Me, where the full record is.
+ *
+ * "Applied" is pending + verified hours; "approved" is verified only. Rejected
+ * entries are excluded from both, matching the Development page.
+ */
+export async function developmentBlock(userId: number) {
+  const today = startOfDay(new Date());
+  const yearStart = new Date(today.getFullYear(), 0, 1);
+  const year = today.getFullYear();
+
+  const [trainings, certifications] = await Promise.all([
+    prisma.userTraining.findMany({
+      where: { userId, completedAt: { gte: yearStart } },
+      select: { hours: true, status: true },
+    }),
+    prisma.userCertification.findMany({
+      where: { userId },
+      select: { status: true, expiresAt: true },
+    }),
+  ]);
+
+  let applied = 0;
+  let approved = 0;
+  let pendingTrainings = 0;
+  for (const row of trainings) {
+    if (row.status === "rejected") continue;
+    const hours = num(row.hours);
+    applied += hours;
+    if (row.status === "verified") approved += hours;
+    if (row.status === "pending") pendingTrainings += 1;
+  }
+
+  // An expiry date is a calendar date; comparing at midnight keeps "expires
+  // today" inside the notice window rather than flipping at an odd hour.
+  const soonCutoff = new Date(today.getTime() + 90 * DAY_MS);
+  let expiringSoon = 0;
+  let expired = 0;
+  let pendingCertifications = 0;
+  for (const row of certifications) {
+    if (row.status === "pending") pendingCertifications += 1;
+    if (!row.expiresAt) continue;
+    const expiry = startOfDay(new Date(row.expiresAt));
+    if (expiry < today) expired += 1;
+    else if (expiry <= soonCutoff) expiringSoon += 1;
+  }
+
+  return {
+    year,
+    trainingsThisYear: trainings.length,
+    appliedHours: round1(applied),
+    approvedHours: round1(approved),
+    certifications: certifications.length,
+    expiringSoon,
+    expired,
+    pending: pendingTrainings + pendingCertifications,
+  };
+}
+
 // ── Approvals ───────────────────────────────────────────────────────────────
 
 export async function approvalsBlock(userId: number) {
@@ -745,6 +811,7 @@ export function visibleBlocks(access: ResolvedAccess) {
   return {
     personal: can(access, "dashboard.view"),
     approvals: can(access, "approval.request.view.own"),
+    development: can(access, "hr.development.own"),
     team: can(access, "timesheet.entry.read.team"),
     org: can(access, "dashboard.view.org"),
   };

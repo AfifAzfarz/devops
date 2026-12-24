@@ -6,6 +6,7 @@ import prisma from "../config/database.js";
 import {
   approvalsBlock,
   buildAttention,
+  developmentBlock,
   orgBlock,
   personalBlock,
   teamBlock,
@@ -125,9 +126,10 @@ router.get(
       const access = req.access!;
       const visible = visibleBlocks(access);
 
-      const [personal, approvals, team, org] = await Promise.all([
+      const [personal, approvals, development, team, org] = await Promise.all([
         personalBlock(userId),
         visible.approvals ? approvalsBlock(userId) : Promise.resolve(null),
+        visible.development ? developmentBlock(userId) : Promise.resolve(null),
         visible.team ? teamBlock(userId, access) : Promise.resolve(null),
         visible.org ? orgBlock() : Promise.resolve(null),
       ]);
@@ -141,6 +143,7 @@ router.get(
           visible: { ...visible, team: visible.team && team !== null },
           personal,
           approvals,
+          development,
           team,
           org,
           attention: buildAttention({ personal, approvals, team, org }),

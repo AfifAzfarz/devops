@@ -203,6 +203,13 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   p("hr.hiring.request.view", "HR", "View hiring requests"),
   p("hr.hiring.manage", "HR", "Prepare, publish, close and onboard hiring requests"),
   p("hr.applicant.view", "HR", "View hiring applications and résumés", { isDangerous: true }),
+  // Professional development: a person declares their own training and
+  // certifications (`*.own`), HR confirms or rejects the claim (`*.verify`).
+  // Reading somebody else's record is part of `hr.user.view`, not a separate
+  // grant — it is the same digital employee record.
+  p("hr.development.own", "HR", "Declare your own training courses and certifications"),
+  p("hr.development.verify", "HR", "Verify or reject a declared training course or certification"),
+  p("hr.development.manage", "HR", "Record training and certifications on someone else's behalf", { isDangerous: true }),
 
   // ── Approvals ─────────────────────────────────────────────────────────────
   p("approval.request.view.own", "Approvals", "See the approval requests waiting on you"),
@@ -272,6 +279,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "mywork.calendar.own",
       "mywork.notification.own",
       "mywork.settings.own",
+      "hr.development.own",
       "timesheet.entry.read.own",
       "timesheet.entry.read.all",
       // HR managers have direct reports, and a direct-report timesheet route
@@ -288,6 +296,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "hr.team.view",
       "hr.team.manage",
       "hr.position.manage",
+      "hr.development.verify",
       "hr.hiring.request.create",
       "hr.hiring.request.view",
       "hr.hiring.manage",
@@ -314,6 +323,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "mywork.calendar.own",
       "mywork.notification.own",
       "mywork.settings.own",
+      "hr.development.own",
       "timesheet.entry.read.own",
       "timesheet.entry.read.team",
       "timesheet.entry.approve",
@@ -354,6 +364,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "mywork.calendar.own",
       "mywork.notification.own",
       "mywork.settings.own",
+      "hr.development.own",
       "timesheet.entry.read.own",
       "timesheet.entry.read.team",
       "timesheet.entry.approve",
@@ -406,6 +417,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "mywork.calendar.own",
       "mywork.notification.own",
       "mywork.settings.own",
+      "hr.development.own",
       "timesheet.entry.read.own",
       "timesheet.entry.read.team",
       "timesheet.entry.approve",
@@ -461,6 +473,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "mywork.calendar.own",
       "mywork.notification.own",
       "mywork.settings.own",
+      "hr.development.own",
       "timesheet.entry.read.own",
       "timesheet.entry.read.team",
       "timesheet.entry.approve",
@@ -497,6 +510,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "mywork.calendar.own",
       "mywork.notification.own",
       "mywork.settings.own",
+      "hr.development.own",
       "timesheet.entry.read.own",
       "project.record.view",
       "project.document.view",
@@ -528,6 +542,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "mywork.calendar.own",
       "mywork.notification.own",
       "mywork.settings.own",
+      "hr.development.own",
       "timesheet.entry.read.own",
       "budget.view",
       "budget.manage",
@@ -575,6 +590,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "mywork.calendar.own",
       "mywork.notification.own",
       "mywork.settings.own",
+      "hr.development.own",
       "timesheet.entry.read.own",
       "approval.request.view.own",
       "project.record.view",

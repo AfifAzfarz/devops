@@ -92,7 +92,7 @@ export function MicrosoftIntegration({ canManageApp }: { canManageApp?: boolean 
         {canManageApp && <AdminAppConfig appConfig={appConfig} />}
 
         {!appReady && (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm text-amber-600 dark:text-amber-400">
+          <div className="rounded-lg border dark:border-amber-500/50 bg-amber-500/5 p-3 text-sm text-amber-600 dark:text-amber-400">
             Microsoft integration is not configured yet.
             {canManageApp
               ? ' Fill in the Entra ID app registration above to enable it.'
@@ -203,7 +203,7 @@ function AdminAppConfig({ appConfig }: { appConfig?: MicrosoftAppConfig }) {
   };
 
   return (
-    <details className="rounded-lg border p-4" open={!appConfig?.configured}>
+    <details className="rounded-lg border dark:border-gray-700 p-4" open={!appConfig?.configured}>
       <summary className="cursor-pointer text-sm font-medium">
         Entra ID app registration {appConfig?.configured && <Badge variant="secondary" className="ml-2">configured</Badge>}
       </summary>
