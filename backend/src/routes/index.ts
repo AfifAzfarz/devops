@@ -1,5 +1,6 @@
 import { Router } from "express";
 import authRoutes from "./auth.routes.js";
+import mobileRoutes from "./mobile/index.routes.js";
 import dashboardRoutes from "./dashboard.routes.js";
 import projectRoutes from "./project.routes.js";
 import infrastructureRoutes from "./infrastructure.routes.js";
@@ -52,6 +53,7 @@ import developmentRoutes from "./development.routes.js";
 const router = Router();
 
 router.use("/auth", authRoutes);
+router.use("/mobile", mobileRoutes);
 router.use("/dashboard", dashboardRoutes);
 router.use("/projects", projectRoutes);
 router.use("/infrastructure", infrastructureRoutes);
